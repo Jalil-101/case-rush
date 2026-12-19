@@ -11,7 +11,7 @@ function DifficultyPicker({ selected, onSelect }: {
   onSelect: (level: Difficulty) => void
 }) {
   return (
-    <fieldset className="difficulty">
+    <fieldset className="choices">
       <legend>Choose difficulty</legend>
       {difficulties.map((level) => (
         <label key={level}>
@@ -30,9 +30,34 @@ function DifficultyPicker({ selected, onSelect }: {
   )
 }
 
+function normalizeAnswer(value: string) {
+  return value.trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
 function CasePreview({ data, onBack }: { data: ClinicalCase, onBack: () => void }) {
   const [revealed, setRevealed] = useState(0)
+  const [guess, setGuess] = useState('')
+  const [assisted, setAssisted] = useState(false)
+  const [feedback, setFeedback] = useState<'idle' | 'incorrect' | 'correct' | 'unsolved'>('idle')
+  const completed = feedback === 'correct' || feedback === 'unsolved'
+  const normalizedGuess = normalizeAnswer(guess)
   const total = data.clues.length
+
+  function submitAnswer(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (completed || !normalizedGuess) return
+    const answers = [data.answer, ...data.acceptedAnswers].map(normalizeAnswer)
+    if (answers.includes(normalizedGuess)) {
+      setFeedback('correct')
+    } else {
+      setFeedback(assisted ? 'unsolved' : 'incorrect')
+    }
+  }
+
+  function revealClue() {
+    if (completed || revealed >= total) return
+    setRevealed(count => Math.min(count + 1, total))
+  }
 
   return (
     <main className="home preview">
@@ -56,11 +81,79 @@ function CasePreview({ data, onBack }: { data: ClinicalCase, onBack: () => void 
       </section>
       <button
         type="button"
-        disabled={revealed >= total}
-        onClick={() => setRevealed(count => Math.min(count + 1, total))}
+        disabled={completed || revealed >= total}
+        onClick={revealClue}
       >
         Ask for a clue
       </button>
+      <form className="answer" onSubmit={submitAnswer}>
+        {assisted ? (
+          <fieldset className="choices" disabled={completed}>
+            <legend>Assisted Solve · One attempt</legend>
+            {data.options.map(option => (
+              <label key={option}>
+                <input
+                  type="radio"
+                  name="choice"
+                  value={option}
+                  checked={guess === option}
+                  onChange={() => setGuess(option)}
+                />
+                {option}
+              </label>
+            ))}
+          </fieldset>
+        ) : (
+          <>
+            <label htmlFor="guess">Your answer</label>
+            <input
+              id="guess"
+              type="text"
+              autoComplete="off"
+              value={guess}
+              disabled={completed}
+              onChange={event => {
+                setGuess(event.target.value)
+                setFeedback('idle')
+              }}
+            />
+          </>
+        )}
+        <button type="submit" disabled={completed || !normalizedGuess}>
+          Submit Answer
+        </button>
+      </form>
+      <div role="status">
+        {feedback === 'incorrect' && (
+          <section className="feedback incorrect">
+            <h2>Not quite. Try again.</h2>
+          </section>
+        )}
+        {completed && (
+          <section className={feedback === 'unsolved' ? 'feedback incorrect' : 'feedback'}>
+            <h2>{feedback === 'unsolved' ? 'Not solved.' : assisted ? 'Solved with help.' : 'Correct'}</h2>
+            <p><strong>{data.answer}</strong> ({data.acceptedAnswers[0]}, also called {data.acceptedAnswers[1]})</p>
+            <p>{data.explanation}</p>
+          </section>
+        )}
+      </div>
+      {!completed && !assisted && revealed === total && (
+        <div className="assist">
+          <button
+            type="button"
+            className="secondary"
+            aria-describedby="assist-note"
+            onClick={() => {
+              setGuess('')
+              setFeedback('idle')
+              setAssisted(true)
+            }}
+          >
+            Assisted Solve
+          </button>
+          <small id="assist-note">See four choices. You’ll get one assisted attempt.</small>
+        </div>
+      )}
       <button type="button" className="back" onClick={onBack}>
         Back to Difficulty
       </button>

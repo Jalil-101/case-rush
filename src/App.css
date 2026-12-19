@@ -28,7 +28,7 @@
 }
 
 .home button,
-.difficulty label {
+.choices label {
   padding: 0.9rem;
   border: 2px solid var(--teal);
   border-radius: 0.65rem;
@@ -45,19 +45,19 @@
 
 .home .secondary,
 .home .back,
-.difficulty label:not(:has(:checked)) {
+.choices label:not(:has(:checked)) {
   background: transparent;
   color: var(--teal);
 }
 
 .home .secondary:hover,
 .home .back:hover,
-.difficulty label:not(:has(:checked)):hover {
+.choices label:not(:has(:checked, :disabled)):hover {
   background: #e1f2ef;
 }
 
 .home button:focus-visible,
-.difficulty label:has(:focus-visible) {
+.choices label:has(:focus-visible) {
   outline: 3px solid #0b1f33;
   outline-offset: 4px;
 }
@@ -76,33 +76,33 @@
   border-color: transparent;
 }
 
-.difficulty {
+.choices {
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-.difficulty legend {
+.choices legend {
   margin: 0 auto;
   font-weight: 600;
 }
 
-.difficulty label {
+.choices label {
   display: flex;
   align-items: center;
   gap: 0.75rem;
   margin-top: 0.75rem;
 }
 
-.difficulty input {
+.choices input {
   margin: 0;
   width: 1.1rem;
   height: 1.1rem;
   accent-color: var(--teal);
 }
 
-.difficulty [aria-hidden] {
+.choices [aria-hidden] {
   margin-left: auto;
 }
 
@@ -149,4 +149,75 @@
   border-color: transparent;
   color: #41576a;
   cursor: not-allowed;
+}
+
+.answer {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.assist {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.assist > * {
+  flex: 1 1 10rem;
+}
+
+.choices:disabled label {
+  cursor: default;
+}
+
+.answer > input {
+  min-width: 0;
+  padding: 0.85rem;
+  border: 2px solid var(--teal);
+  border-radius: 0.65rem;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+
+.answer > input:focus-visible {
+  outline: 3px solid #0b1f33;
+  outline-offset: 4px;
+}
+
+.answer > input:disabled {
+  background: #eaf4f1;
+  border-color: #dce5e6;
+}
+
+.preview [role="status"]:empty {
+  margin-top: -1rem;
+}
+
+.feedback {
+  background: #eaf4f1;
+  padding: 1rem;
+  border-radius: 0.65rem;
+}
+
+.feedback.incorrect {
+  background: #fff0d5;
+}
+
+.feedback h2 {
+  font-size: 1.1rem;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.incorrect h2 {
+  color: #804505;
+}
+
+.feedback p {
+  background: transparent;
+  padding: 0;
 }

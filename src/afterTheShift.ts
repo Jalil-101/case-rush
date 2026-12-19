@@ -5,6 +5,7 @@ export type ClinicalCase = {
   patientDialogue: string
   question: string
   clues: string[]
+  options: string[]
   answer: string
   acceptedAnswers: string[]
   explanation: string
@@ -22,6 +23,7 @@ export const afterTheShift: ClinicalCase = {
     'This hormone helps more water move from the collecting ducts back into the blood.',
     'The hormone’s name describes what it does: it reduces urine output.',
   ],
+  options: ['ADH', 'insulin', 'glucagon', 'melatonin'],
   answer: 'ADH',
   acceptedAnswers: ['antidiuretic hormone', 'vasopressin'],
   explanation: 'ADH helps the kidneys reabsorb more water, leaving a smaller volume of more concentrated urine.',
