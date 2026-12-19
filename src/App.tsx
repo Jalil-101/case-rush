@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { afterTheShift, type ClinicalCase } from './afterTheShift'
 import './App.css'
 
@@ -30,6 +30,12 @@ function DifficultyPicker({ selected, onSelect }: {
   )
 }
 
+const CLUE_PENALTY_SECONDS = 60
+
+function formatTime(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
 function normalizeAnswer(value: string) {
   return value.trim().replace(/\s+/g, ' ').toLowerCase()
 }
@@ -42,16 +48,30 @@ function CasePreview({ data, onBack }: { data: ClinicalCase, onBack: () => void 
   const completed = feedback === 'correct' || feedback === 'unsolved'
   const normalizedGuess = normalizeAnswer(guess)
   const total = data.clues.length
+  const penalty = revealed * CLUE_PENALTY_SECONDS
+  const startedAt = useRef(0)
+  const [elapsed, setElapsed] = useState(0)
+
+  useLayoutEffect(() => {
+    if (completed) return
+    startedAt.current = performance.now()
+    const timer = window.setInterval(() => {
+      setElapsed(Math.floor((performance.now() - startedAt.current) / 1000))
+    }, 250)
+    return () => window.clearInterval(timer)
+  }, [completed])
 
   function submitAnswer(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (completed || !normalizedGuess) return
     const answers = [data.answer, ...data.acceptedAnswers].map(normalizeAnswer)
-    if (answers.includes(normalizedGuess)) {
-      setFeedback('correct')
-    } else {
-      setFeedback(assisted ? 'unsolved' : 'incorrect')
+    const correct = answers.includes(normalizedGuess)
+    if (!correct && !assisted) {
+      setFeedback('incorrect')
+      return
     }
+    setElapsed(Math.floor((performance.now() - startedAt.current) / 1000))
+    setFeedback(correct ? 'correct' : 'unsolved')
   }
 
   function revealClue() {
@@ -64,6 +84,7 @@ function CasePreview({ data, onBack }: { data: ClinicalCase, onBack: () => void 
       <header>
         <h1>{data.title}</h1>
         {data.difficulty} · {data.setting}
+        <div className="clock" role="timer">Elapsed {formatTime(elapsed)}</div>
       </header>
       <section>
         <h2>Patient</h2>
@@ -132,6 +153,17 @@ function CasePreview({ data, onBack }: { data: ClinicalCase, onBack: () => void 
         {completed && (
           <section className={feedback === 'unsolved' ? 'feedback incorrect' : 'feedback'}>
             <h2>{feedback === 'unsolved' ? 'Not solved.' : assisted ? 'Solved with help.' : 'Correct'}</h2>
+            <strong>{assisted ? 'Assisted' : 'Unassisted'}</strong>
+            <dl className="round-stats">
+              <dt>Elapsed time</dt><dd>{formatTime(elapsed)}</dd>
+              <dt>Extra clues</dt><dd>{revealed}</dd>
+              {feedback === 'correct' && (
+                <>
+                  <dt>Clue penalty</dt><dd>+{formatTime(penalty)}</dd>
+                  <dt>Adjusted time</dt><dd>{formatTime(elapsed + penalty)}</dd>
+                </>
+              )}
+            </dl>
             <p><strong>{data.answer}</strong> ({data.acceptedAnswers[0]}, also called {data.acceptedAnswers[1]})</p>
             <p>{data.explanation}</p>
           </section>
