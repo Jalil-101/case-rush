@@ -105,3 +105,48 @@
 .difficulty [aria-hidden] {
   margin-left: auto;
 }
+
+.preview {
+  width: min(100%, 36rem);
+  line-height: 1.55;
+}
+
+.preview header {
+  text-align: center;
+  font-weight: 600;
+}
+
+.preview h1 {
+  font-size: clamp(1.6rem, 7vw, 2.5rem);
+}
+
+.preview h2 {
+  margin: 0 0 0.4rem;
+  color: var(--teal);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.preview blockquote,
+.preview p {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  background: #eaf4f1;
+  border-radius: 0.5rem;
+}
+
+.preview blockquote {
+  border-left: 3px solid var(--teal);
+}
+
+.preview p + p {
+  margin-top: 0.5rem;
+}
+
+.preview button:disabled {
+  background: #dce5e6;
+  border-color: transparent;
+  color: #41576a;
+  cursor: not-allowed;
+}
