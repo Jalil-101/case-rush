@@ -287,6 +287,31 @@
   color: inherit;
 }
 
+.round-countdown strong {
+  display: block;
+  font-size: 4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.match-clock {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-around;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-block: 1px solid #b9d9d4;
+  font-variant-numeric: tabular-nums;
+}
+
+.shared-round .round-stats {
+  text-align: left;
+  margin: 0.5rem 0;
+}
+
+.shared-round p + h2 {
+  margin-top: 1rem;
+}
+
 .feedback p {
   background: transparent;
   padding: 0;

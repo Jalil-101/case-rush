@@ -1,16 +1,23 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { gameplayId, messages, play, type Play, type Progress, type Seat } from './lib/lobby'
+import { Breakdown } from './MultiplayerResults'
 
 const CLUE_LIMIT = 3 // After the Shift
 
 type Props = {
   seat: Extract<Seat, { action: 'sync' }>
   progress: Progress
+  deadline: number | null
+  expired: boolean
+  onSync: () => void
   onProgress: (progress: Progress) => void
   onExit: (notice: string) => void
 }
 
-export default function MultiplayerProgress({ seat, progress, onProgress, onExit }: Props) {
+export default function MultiplayerProgress({
+  seat, progress, deadline, expired, onSync, onProgress, onExit,
+}: Props) {
+  const [confirming, setConfirming] = useState(false)
   const [guess, setGuess] = useState('')
   const [feedback, setFeedback] = useState('')
   const [pending, setPending] = useState(false)
@@ -28,7 +35,7 @@ export default function MultiplayerProgress({ seat, progress, onProgress, onExit
   }, [])
 
   async function send(action: Play) {
-    if (active.current || solved) return
+    if (active.current || solved || confirming || (deadline !== null && performance.now() >= deadline)) return
     const controller = new AbortController()
     active.current = controller
     setPending(true)
@@ -42,12 +49,22 @@ export default function MultiplayerProgress({ seat, progress, onProgress, onExit
         case 'revealed':
           if (result.clueNumber === count + 1) {
             onProgress({ ...progress, revealedClues: [...revealedClues, result.clue] })
+            onSync()
           }
           break
         case 'solved':
         case 'already_solved':
           setGuess('')
           onProgress({ ...progress, solved: true })
+          onSync()
+          break
+        case 'round_finished':
+          setConfirming(true)
+          onSync()
+          break
+        case 'countdown':
+          setFeedback('Waiting for the round to start…')
+          onSync()
           break
         case 'incorrect':
           setFeedback('Not quite. Try again.')
@@ -85,8 +102,15 @@ export default function MultiplayerProgress({ seat, progress, onProgress, onExit
           <p key={index}><strong>Clue {index + 1}</strong> {clue}</p>
         ))}
       </section>
-      {solved ? (
-        <div className="feedback" role="status">Correct! You solved the case.</div>
+      {expired || confirming ? (
+        <p role="status">Confirming results…</p>
+      ) : solved ? (
+        <div className="feedback" role="status">
+          Correct! You solved the case.
+          {deadline !== null && (progress.adjustedSeconds === null
+            ? <p>Loading your time…</p>
+            : <><Breakdown progress={progress} /><small>Waiting for the round to finish…</small></>)}
+        </div>
       ) : (
         <>
           <button disabled={locked || count >= CLUE_LIMIT}

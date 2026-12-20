@@ -13,9 +13,30 @@ export type Seat = { token: string } & (
   | { action: 'leave', roomId: string, started?: boolean }
 )
 
-export type Progress = { revealedClues: string[], solved: boolean }
+export type Progress = {
+  revealedClues: string[]
+  solved: boolean
+  elapsedSeconds: number | null
+  penaltySeconds: number
+  adjustedSeconds: number | null
+}
+
+export type RoundResult = {
+  outcome: 'winner' | 'draw' | 'no_winner'
+  winnerSeat: 1 | 2 | null
+  player1AdjustedSeconds: number | null
+  player2AdjustedSeconds: number | null
+  answer: string
+  explanation: string
+}
 
 export type Room = {
+  phase: 'lobby' | 'countdown' | 'playing' | 'finished' | 'untimed'
+  serverNow: string
+  startedAt: string | null
+  deadlineAt: string | null
+  finishedAt: string | null
+  result: RoundResult | null
   myProgress: Progress | null
   round: {
     id: string
@@ -123,7 +144,7 @@ export type Play = { id: string } & (
 type PlayResult =
   | { status: 'revealed', clueNumber: number, clue: string }
   | { status: 'incorrect' | 'solved' | 'already_solved' | 'no_more_clues'
-      | 'invalid_guess' | 'invalid_request' | 'round_not_started'
+      | 'invalid_guess' | 'invalid_request' | 'round_not_started' | 'round_finished' | 'countdown'
       | 'closed' | 'expired' | 'invalid_session' }
 
 export async function play(

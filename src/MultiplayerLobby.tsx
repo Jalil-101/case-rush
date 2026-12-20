@@ -4,6 +4,10 @@ import {
   type Progress, type Room, type Seat,
 } from './lib/lobby'
 import MultiplayerProgress from './MultiplayerProgress'
+import MultiplayerResults, { PlayClock } from './MultiplayerResults'
+
+type Snapshot = Room & { boundary: number | null }
+const phaseOrder = { lobby: 0, countdown: 1, playing: 2, untimed: 2, finished: 3 }
 
 // Server snapshots and action responses can arrive in either order.
 function mergeProgress(current: Progress, incoming: Progress): Progress {
@@ -11,6 +15,9 @@ function mergeProgress(current: Progress, incoming: Progress): Progress {
     revealedClues: incoming.revealedClues.length > current.revealedClues.length
       ? incoming.revealedClues : current.revealedClues,
     solved: current.solved || incoming.solved,
+    elapsedSeconds: current.elapsedSeconds ?? incoming.elapsedSeconds,
+    adjustedSeconds: current.adjustedSeconds ?? incoming.adjustedSeconds,
+    penaltySeconds: Math.max(current.penaltySeconds, incoming.penaltySeconds),
   }
 }
 
@@ -40,7 +47,9 @@ function RoomCode({ code }: { code: string }) {
 
 export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
   const [seat, setSeat] = useState(restoreSeat)
-  const [room, setRoom] = useState<Room | null>(null)
+  const [room, setRoom] = useState<Snapshot | null>(null)
+  const [now, setNow] = useState(0)
+  const syncNow = useRef<(() => void) | null>(null)
   const [code, setCode] = useState('')
   const [message, setMessage] = useState('')
   const [retry, setRetry] = useState(false)
@@ -48,7 +57,10 @@ export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
   const [starting, setStarting] = useState(false)
   const hasRoom = room !== null
   const round = room?.round
-  const hasRound = Boolean(round)
+  const started = hasRoom && room.phase !== 'lobby'
+  const finished = room?.phase === 'finished'
+  const boundary = room?.boundary ?? null
+  const seconds = boundary === null ? 0 : Math.max(0, Math.ceil((boundary - now) / 1000))
   const current = useRef<AbortController | null>(null)
 
   function transition(next: Seat | null, notice = '') {
@@ -68,7 +80,7 @@ export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
   }
 
   useEffect(() => {
-    if (!seat || retry || !lobbyConfigured) return
+    if (!seat || retry || finished || !lobbyConfigured) return
     const session = starting && seat.action === 'sync'
       ? { action: 'start' as const, roomId: seat.roomId, token: seat.token }
       : seat
@@ -76,9 +88,23 @@ export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
     current.current = controller
     const { signal } = controller
     let timer: number
+    let busy = false
+    let queued = false
+
+    function wake() {
+      if (signal.aborted) return
+      if (busy) {
+        queued = true
+        return
+      }
+      window.clearTimeout(timer)
+      timer = window.setTimeout(poll, 0)
+    }
+    if (session.action === 'sync') syncNow.current = wake
 
     async function poll() {
       if (signal.aborted) return
+      busy = true
       const request = new AbortController()
       const cancel = () => request.abort()
       signal.addEventListener('abort', cancel)
@@ -89,6 +115,11 @@ export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
         setStarting(false)
         setOffline(false)
         if ('roomId' in data) {
+          const received = performance.now()
+          const target = data.phase === 'countdown' ? data.startedAt
+            : data.phase === 'playing' ? data.deadlineAt : null
+          const sample = target ? received + Date.parse(target) - Date.parse(data.serverNow) : null
+          setNow(received)
           if (session.action === 'create' || session.action === 'join') {
             const active: Seat = { action: 'sync', roomId: data.roomId, token: session.token }
             saveSeat(active)
@@ -96,12 +127,19 @@ export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
           }
           // A room has at most one round. Late lobby snapshots cannot undo Start.
           setRoom(previous => {
-            if (previous?.roomId !== data.roomId || previous.yourSeat !== data.yourSeat) return data
-            if (previous.round && !data.round) return previous
-            if (previous.round?.id !== data.round?.id || !previous.myProgress) return data
-            const myProgress = data.myProgress
-              ? mergeProgress(previous.myProgress, data.myProgress) : previous.myProgress
-            return { ...data, myProgress }
+            const next = { ...data, boundary: sample }
+            if (previous?.roomId !== data.roomId || previous.yourSeat !== data.yourSeat) return next
+            if (previous.phase === 'finished' || phaseOrder[data.phase] < phaseOrder[previous.phase]
+              || Date.parse(data.serverNow) < Date.parse(previous.serverNow)
+              || (previous.round && previous.round.id !== data.round?.id)) return previous
+            if (previous.phase === data.phase && previous.boundary !== null && sample !== null) {
+              next.boundary = Math.min(previous.boundary, sample)
+            }
+            if (previous.myProgress) {
+              next.myProgress = data.myProgress
+                ? mergeProgress(previous.myProgress, data.myProgress) : previous.myProgress
+            }
+            return next
           })
           setMessage('')
           // The first snapshot starts a fresh effect. Only subsequent
@@ -118,11 +156,7 @@ export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
           setRetry(true)
         } else {
           const leaving = session.action === 'leave'
-          if (data.status === 'closed' && (hasRound || (leaving && session.started))) {
-            transition(null, leaving ? 'Room closed for both players.' : 'The other player left. The room is closed.')
-          } else {
-            transition(null, leaving ? 'You left the room.' : messages[data.status])
-          }
+          transition(null, leaving && session.started ? 'You left the round.' : messages[data.status])
         }
       } catch {
         if (signal.aborted) return
@@ -140,15 +174,38 @@ export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
       } finally {
         window.clearTimeout(timeout)
         signal.removeEventListener('abort', cancel)
+        busy = false
+        if (queued) {
+          queued = false
+          wake()
+        }
       }
     }
 
     timer = window.setTimeout(poll, hasRoom && !starting ? 3000 : 0)
     return () => {
       controller.abort()
+      syncNow.current = null
       window.clearTimeout(timer)
     }
-  }, [seat, hasRoom, hasRound, retry, starting])
+  }, [seat, hasRoom, finished, retry, starting])
+
+  // The local clock only displays the server window. Reaching zero asks
+  // the existing poller to fetch the next phase, never to decide it.
+  useEffect(() => {
+    if (boundary === null) return
+    const target = boundary
+    let timer: number
+    function tick() {
+      const instant = performance.now()
+      setNow(instant)
+      const remaining = target - instant
+      if (remaining <= 0) syncNow.current?.()
+      else timer = window.setTimeout(tick, Math.min(remaining, 200))
+    }
+    timer = window.setTimeout(tick, Math.max(0, Math.min(200, boundary - performance.now())))
+    return () => window.clearTimeout(timer)
+  }, [boundary])
 
   function exit() {
     transition(null)
@@ -182,8 +239,8 @@ export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
         <>
           {round ? (
             <p>Multiplayer · {round.difficulty} · {round.setting}</p>
-          ) : <RoomCode code={room.roomCode} />}
-          <section className="feedback" role="status">
+          ) : !started && <RoomCode code={room.roomCode} />}
+          {!finished && <section className="feedback" role="status">
             {offline ? <p>Connection lost. Reconnecting…</p> : (
               <>
                 <p><strong>{room.connectedCount}/2 players connected</strong></p>
@@ -193,9 +250,17 @@ export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
                 ))}
               </>
             )}
-          </section>
-          {round ? (
+          </section>}
+          {finished ? <MultiplayerResults room={room} /> : room.phase === 'countdown' ? (
+            <section className="round-countdown">
+              <h2>{seconds ? 'Round starts in' : 'Loading the case…'}</h2>
+              <strong role="timer">{seconds}</strong>
+            </section>
+          ) : round ? (
             <>
+              {room.phase === 'playing' && (
+                <PlayClock seconds={seconds} penalty={room.myProgress?.penaltySeconds ?? 0} />
+              )}
               <section>
                 <h2>Patient</h2>
                 <blockquote>“{round.patientDialogue}”</blockquote>
@@ -209,15 +274,17 @@ export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
                   key={round.id}
                   seat={seat}
                   progress={room.myProgress}
+                  deadline={boundary}
+                  expired={room.phase === 'playing' && seconds === 0}
+                  onSync={() => syncNow.current?.()}
                   onProgress={next => setRoom(previous =>
-                    previous?.round?.id === round.id && previous.myProgress
+                    previous?.phase !== 'finished' && previous?.round?.id === round.id && previous.myProgress
                       ? { ...previous, myProgress: mergeProgress(previous.myProgress, next) }
                       : previous
                   )}
                   onExit={notice => transition(null, notice)}
                 />
               )}
-              <small>Leaving closes the room for both players.</small>
             </>
           ) : !offline && (room.yourSeat === 2 ? (
             <p>Waiting for the host to start…</p>
@@ -229,8 +296,9 @@ export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
             }}>{starting ? 'Starting…' : 'Start Round'}</button>
           ))}
           <button className="secondary" onClick={() =>
-            transition({ token: seat.token, action: 'leave', roomId: room.roomId, started: hasRound })
-          }>{round || room.yourSeat === 1 ? 'Close Room' : 'Leave Room'}</button>
+            transition({ token: seat.token, action: 'leave', roomId: room.roomId, started })
+          }>{finished ? 'Leave Results' : started ? 'Leave Round'
+            : room.yourSeat === 1 ? 'Close Room' : 'Leave Room'}</button>
         </>
       ) : !retry && (
         <p role="status">{offline ? 'Reconnecting…' : seat.action === 'leave'
