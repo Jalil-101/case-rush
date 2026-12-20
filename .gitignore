@@ -11,6 +11,7 @@ node_modules
 dist
 dist-ssr
 *.local
+/supabase/after-the-shift.local.sql
 
 # Editor directories and files
 .vscode/*
