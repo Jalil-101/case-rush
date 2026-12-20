@@ -1,0 +1,83 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+
+export const validCode = /^[A-HJ-NP-Z2-9]{6}$/
+const storageKey = 'case-rush.lobby.v1'
+const url = import.meta.env.VITE_SUPABASE_URL
+const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+export const lobbyConfigured = Boolean(url && key)
+
+export type Seat = { token: string } & (
+  | { action: 'create' }
+  | { action: 'join', code: string }
+  | { action: 'sync' | 'leave', roomId: string }
+)
+
+export type Room = {
+  status: 'waiting' | 'ready'
+  roomId: string
+  roomCode: string
+  yourSeat: 1 | 2
+  connectedCount: number
+  player1Connected: boolean
+  player2Connected: boolean
+}
+
+export const messages = {
+  invalid_code: 'Enter a six-character room code without I, O, 0 or 1.',
+  not_found: 'Room not found. Check your code.',
+  full: 'This room is full.',
+  expired: 'This room has expired.',
+  closed: 'This room is closed.',
+  left: 'You left the room.',
+  invalid_session: 'Your seat is no longer available.',
+  invalid_token: 'Your seat credential is invalid.',
+  already_host: 'You already host this room.',
+  rate_limited: 'Too many attempts. Wait a minute before retrying.',
+  try_again: 'Could not reserve a code. Please retry.',
+}
+
+type Response = Room | { status: keyof typeof messages }
+
+export function newSeat(code?: string): Seat {
+  const bytes = crypto.getRandomValues(new Uint8Array(32))
+  const token = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+  return code ? { action: 'join', code, token } : { action: 'create', token }
+}
+
+export function saveSeat(seat: Seat | null) {
+  if (seat) sessionStorage.setItem(storageKey, JSON.stringify(seat))
+  else sessionStorage.removeItem(storageKey)
+}
+
+export function restoreSeat(): Seat | null {
+  try {
+    const seat = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')
+    if (!seat || !/^[a-f0-9]{64}$/.test(seat.token)) return null
+    if (seat.action === 'create') return seat
+    if (seat.action === 'join' && validCode.test(seat.code)) return seat
+    if (['sync', 'leave'].includes(seat.action) && typeof seat.roomId === 'string') return seat
+  } catch {
+    // Storage may be blocked. Require a successful save before starting.
+  }
+  return null
+}
+
+let client: SupabaseClient | undefined
+
+export async function requestRoom(seat: Seat, signal: AbortSignal): Promise<Response> {
+  client ??= createClient(url, key, {
+    auth: {
+      storageKey: 'case-rush-lobby-auth',
+      persistSession: false, autoRefreshToken: false, detectSessionInUrl: false,
+    },
+  })
+  const args = {
+    p_token: seat.token,
+    ...('code' in seat && { p_code: seat.code }),
+    ...('roomId' in seat && { p_room_id: seat.roomId }),
+  }
+  const { data, error } = await client.rpc(`${seat.action}_room`, args).abortSignal(signal)
+  if (error || !data || !(['ready', 'waiting'].includes(data.status) ||
+    Object.hasOwn(messages, data.status))) throw new Error('Lobby request failed')
+  return data
+}

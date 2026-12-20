@@ -241,6 +241,33 @@
   color: #804505;
 }
 
+.lobby {
+  text-align: center;
+}
+
+.lobby input {
+  width: 100%;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.lobby input:read-only {
+  background: #eaf4f1;
+  user-select: all;
+}
+
+.lobby .feedback {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.lobby strong {
+  color: var(--teal);
+}
+
 .feedback p {
   background: transparent;
   padding: 0;

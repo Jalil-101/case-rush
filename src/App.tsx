@@ -3,6 +3,8 @@ import {
   configured, enableAssistance, requestClue, startCase, submitGuess,
   type Opening, type Result,
 } from './lib/soloCase'
+import MultiplayerLobby from './MultiplayerLobby'
+import { restoreSeat } from './lib/lobby'
 import './App.css'
 
 const difficulties = ['Beginner', 'Average', 'Pro'] as const
@@ -247,7 +249,7 @@ function CasePreview({ data, onBack }: { data: Opening, onBack: () => void }) {
 }
 
 function App() {
-  const [mode, setMode] = useState<Mode | null>(null)
+  const [mode, setMode] = useState<Mode | null>(() => restoreSeat() ? 'Multiplayer' : null)
   const [selected, setSelected] = useState<Difficulty | null>(null)
   const [opening, setOpening] = useState<Opening | null>(null)
   const [starting, setStarting] = useState(false)
@@ -286,6 +288,8 @@ function App() {
     setMode(null)
   }
 
+  if (mode === 'Multiplayer') return <MultiplayerLobby onBack={goHome} />
+
   if (mode) {
     return (
       <main className="home mode">
@@ -305,7 +309,6 @@ function App() {
             )}
           </>
         )}
-        {mode === 'Multiplayer' && <p>Room setup coming next.</p>}
         <button type="button" className="back" onClick={goHome}>
           Back to Home
         </button>
