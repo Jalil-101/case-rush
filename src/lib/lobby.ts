@@ -9,10 +9,19 @@ export const lobbyConfigured = Boolean(url && key)
 export type Seat = { token: string } & (
   | { action: 'create' }
   | { action: 'join', code: string }
-  | { action: 'sync' | 'leave', roomId: string }
+  | { action: 'sync', roomId: string }
+  | { action: 'leave', roomId: string, started?: boolean }
 )
 
 export type Room = {
+  round: {
+    id: string
+    title: string
+    difficulty: string
+    setting: string
+    patientDialogue: string
+    question: string
+  } | null
   status: 'waiting' | 'ready'
   roomId: string
   roomCode: string
@@ -23,6 +32,9 @@ export type Room = {
 }
 
 export const messages = {
+  host_only: 'Only the host can start the round.',
+  not_ready: 'Both players must be connected to start.',
+  case_unavailable: 'The case is unavailable. Please try again later.',
   invalid_code: 'Enter a six-character room code without I, O, 0 or 1.',
   not_found: 'Room not found. Check your code.',
   full: 'This room is full.',
@@ -64,7 +76,10 @@ export function restoreSeat(): Seat | null {
 
 let client: SupabaseClient | undefined
 
-export async function requestRoom(seat: Seat, signal: AbortSignal): Promise<Response> {
+// Start is transient. Refresh always restores sync, even during a lost Start response.
+type RoomRequest = Seat | { action: 'start', roomId: string, token: string }
+
+export async function requestRoom(seat: RoomRequest, signal: AbortSignal): Promise<Response> {
   client ??= createClient(url, key, {
     auth: {
       storageKey: 'case-rush-lobby-auth',
@@ -76,7 +91,8 @@ export async function requestRoom(seat: Seat, signal: AbortSignal): Promise<Resp
     ...('code' in seat && { p_code: seat.code }),
     ...('roomId' in seat && { p_room_id: seat.roomId }),
   }
-  const { data, error } = await client.rpc(`${seat.action}_room`, args).abortSignal(signal)
+  const rpc = seat.action === 'start' ? 'start_room_round' : `${seat.action}_room`
+  const { data, error } = await client.rpc(rpc, args).abortSignal(signal)
   if (error || !data || !(['ready', 'waiting'].includes(data.status) ||
     Object.hasOwn(messages, data.status))) throw new Error('Lobby request failed')
   return data

@@ -268,6 +268,14 @@
   color: var(--teal);
 }
 
+.shared-round section:not(.feedback) {
+  text-align: left;
+}
+
+.shared-round section:not(.feedback) strong {
+  color: inherit;
+}
+
 .feedback p {
   background: transparent;
   padding: 0;
