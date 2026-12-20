@@ -272,6 +272,17 @@
   text-align: left;
 }
 
+.shared-round #room-guess {
+  text-transform: none;
+  text-align: left;
+  letter-spacing: normal;
+}
+
+.shared-round section:not(.feedback) p {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
 .shared-round section:not(.feedback) strong {
   color: inherit;
 }

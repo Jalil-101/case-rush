@@ -1,8 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   lobbyConfigured, messages, newSeat, requestRoom, restoreSeat, saveSeat, validCode,
-  type Room, type Seat,
+  type Progress, type Room, type Seat,
 } from './lib/lobby'
+import MultiplayerProgress from './MultiplayerProgress'
+
+// Server snapshots and action responses can arrive in either order.
+function mergeProgress(current: Progress, incoming: Progress): Progress {
+  return {
+    revealedClues: incoming.revealedClues.length > current.revealedClues.length
+      ? incoming.revealedClues : current.revealedClues,
+    solved: current.solved || incoming.solved,
+  }
+}
 
 function RoomCode({ code }: { code: string }) {
   const input = useRef<HTMLInputElement>(null)
@@ -85,8 +95,14 @@ export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
             setSeat(active)
           }
           // A room has at most one round. Late lobby snapshots cannot undo Start.
-          setRoom(previous => previous?.roomId === data.roomId && previous.round && !data.round
-            ? previous : data)
+          setRoom(previous => {
+            if (previous?.roomId !== data.roomId || previous.yourSeat !== data.yourSeat) return data
+            if (previous.round && !data.round) return previous
+            if (previous.round?.id !== data.round?.id || !previous.myProgress) return data
+            const myProgress = data.myProgress
+              ? mergeProgress(previous.myProgress, data.myProgress) : previous.myProgress
+            return { ...data, myProgress }
+          })
           setMessage('')
           // The first snapshot starts a fresh effect. Only subsequent
           // heartbeats schedule their successor here, after completion.
@@ -188,6 +204,19 @@ export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
                 <h2>Question</h2>
                 <strong>{round.question}</strong>
               </section>
+              {seat.action === 'sync' && room.myProgress && (
+                <MultiplayerProgress
+                  key={round.id}
+                  seat={seat}
+                  progress={room.myProgress}
+                  onProgress={next => setRoom(previous =>
+                    previous?.round?.id === round.id && previous.myProgress
+                      ? { ...previous, myProgress: mergeProgress(previous.myProgress, next) }
+                      : previous
+                  )}
+                  onExit={notice => transition(null, notice)}
+                />
+              )}
               <small>Leaving closes the room for both players.</small>
             </>
           ) : !offline && (room.yourSeat === 2 ? (

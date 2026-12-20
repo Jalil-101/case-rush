@@ -13,7 +13,10 @@ export type Seat = { token: string } & (
   | { action: 'leave', roomId: string, started?: boolean }
 )
 
+export type Progress = { revealedClues: string[], solved: boolean }
+
 export type Room = {
+  myProgress: Progress | null
   round: {
     id: string
     title: string
@@ -79,21 +82,58 @@ let client: SupabaseClient | undefined
 // Start is transient. Refresh always restores sync, even during a lost Start response.
 type RoomRequest = Seat | { action: 'start', roomId: string, token: string }
 
-export async function requestRoom(seat: RoomRequest, signal: AbortSignal): Promise<Response> {
+function lobbyClient() {
   client ??= createClient(url, key, {
     auth: {
       storageKey: 'case-rush-lobby-auth',
       persistSession: false, autoRefreshToken: false, detectSessionInUrl: false,
     },
   })
+  return client
+}
+
+export async function requestRoom(seat: RoomRequest, signal: AbortSignal): Promise<Response> {
   const args = {
     p_token: seat.token,
     ...('code' in seat && { p_code: seat.code }),
     ...('roomId' in seat && { p_room_id: seat.roomId }),
   }
   const rpc = seat.action === 'start' ? 'start_room_round' : `${seat.action}_room`
-  const { data, error } = await client.rpc(rpc, args).abortSignal(signal)
+  const { data, error } = await lobbyClient().rpc(rpc, args).abortSignal(signal)
   if (error || !data || !(['ready', 'waiting'].includes(data.status) ||
     Object.hasOwn(messages, data.status))) throw new Error('Lobby request failed')
+  return data
+}
+
+// randomUUID is unavailable on local HTTP phone connections.
+export function gameplayId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  return Array.from(bytes, (byte, i) =>
+    ([4, 6, 8, 10].includes(i) ? '-' : '') + byte.toString(16).padStart(2, '0')
+  ).join('')
+}
+
+export type Play = { id: string } & (
+  | { kind: 'clue', previousCount: number }
+  | { kind: 'guess', guess: string }
+)
+
+type PlayResult =
+  | { status: 'revealed', clueNumber: number, clue: string }
+  | { status: 'incorrect' | 'solved' | 'already_solved' | 'no_more_clues'
+      | 'invalid_guess' | 'invalid_request' | 'round_not_started'
+      | 'closed' | 'expired' | 'invalid_session' }
+
+export async function play(
+  seat: Extract<Seat, { action: 'sync' }>, action: Play, signal: AbortSignal,
+): Promise<PlayResult> {
+  const rpc = action.kind === 'clue' ? 'reveal_room_clue' : 'submit_room_guess'
+  const { data, error } = await lobbyClient().rpc(rpc, {
+    p_room_id: seat.roomId, p_token: seat.token, p_request_id: action.id,
+    ...(action.kind === 'guess' && { p_guess: action.guess }),
+  }).abortSignal(signal)
+  if (error || !data?.status) throw new Error('Gameplay request failed')
   return data
 }
