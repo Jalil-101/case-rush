@@ -3,13 +3,14 @@ import {
   configured, enableAssistance, requestClue, startCase, submitGuess,
   type Opening, type Result,
 } from './lib/soloCase'
+import MathRush from './MathRush'
 import MultiplayerLobby from './MultiplayerLobby'
 import { restoreSeat } from './lib/lobby'
 import './App.css'
 
 const difficulties = ['Beginner', 'Average', 'Pro'] as const
 type Difficulty = typeof difficulties[number]
-type Mode = 'Single Player' | 'Multiplayer'
+type Mode = 'Math Rush' | 'Single Player' | 'Multiplayer'
 
 function DifficultyPicker({ selected, onSelect }: {
   selected: Difficulty | null
@@ -248,13 +249,45 @@ function CasePreview({ data, onBack }: { data: Opening, onBack: () => void }) {
   )
 }
 
+const mathHash = '#/math-rush'
+
 function App() {
-  const [mode, setMode] = useState<Mode | null>(() => restoreSeat() ? 'Multiplayer' : null)
+  const [mode, setMode] = useState<Mode | null>(() =>
+    location.hash === mathHash ? 'Math Rush' : restoreSeat() ? 'Multiplayer' : null
+  )
   const [selected, setSelected] = useState<Difficulty | null>(null)
   const [opening, setOpening] = useState<Opening | null>(null)
   const [starting, setStarting] = useState(false)
   const [failed, setFailed] = useState(false)
   const startToken = useRef<symbol | null>(null)
+
+  useLayoutEffect(() => {
+    function syncMathRoute() {
+      if (location.hash === mathHash) setMode('Math Rush')
+      else setMode(current => current === 'Math Rush' ? null : current)
+    }
+    window.addEventListener('popstate', syncMathRoute)
+    window.addEventListener('hashchange', syncMathRoute)
+    return () => {
+      window.removeEventListener('popstate', syncMathRoute)
+      window.removeEventListener('hashchange', syncMathRoute)
+    }
+  }, [])
+
+  function enterMath() {
+    history.pushState({ mathFromHome: true }, '', mathHash)
+    setMode('Math Rush')
+  }
+
+  function exitMath() {
+    if (history.state?.mathFromHome === true) {
+      history.back()
+    } else {
+      // A direct link may have a different site behind it.
+      history.replaceState(null, '', location.pathname + location.search)
+      goHome()
+    }
+  }
 
   if (opening) {
     return <CasePreview data={opening} onBack={() => setOpening(null)} />
@@ -288,6 +321,7 @@ function App() {
     setMode(null)
   }
 
+  if (mode === 'Math Rush') return <MathRush onHome={exitMath} />
   if (mode === 'Multiplayer') return <MultiplayerLobby onBack={goHome} />
 
   if (mode) {
@@ -324,6 +358,9 @@ function App() {
       </button>
       <button type="button" className="secondary" onClick={() => setMode('Multiplayer')}>
         Multiplayer
+      </button>
+      <button type="button" className="secondary" onClick={enterMath}>
+        Math Rush · Solo practice
       </button>
     </main>
   )
