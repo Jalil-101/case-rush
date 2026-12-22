@@ -31,6 +31,9 @@ export type RoundResult = {
 }
 
 export type Room = {
+  mode: 'clinical'
+  difficulty: 'Beginner'
+  protocolVersion: 1
   phase: 'lobby' | 'countdown' | 'playing' | 'finished' | 'untimed'
   serverNow: string
   startedAt: string | null
@@ -56,6 +59,10 @@ export type Room = {
 }
 
 export const messages = {
+  unsupported_mode: 'Multiplayer is unavailable for this mode.',
+  unsupported_difficulty: 'Multiplayer is unavailable for this difficulty.',
+  upgrade_required: 'Refresh Case Rush to use this room.',
+  v2_disabled: 'This room version is not available yet.',
   host_only: 'Only the host can start the round.',
   not_ready: 'Both players must be connected to start.',
   case_unavailable: 'The case is unavailable. Please try again later.',
@@ -119,10 +126,25 @@ export async function requestRoom(seat: RoomRequest, signal: AbortSignal): Promi
     ...('code' in seat && { p_code: seat.code }),
     ...('roomId' in seat && { p_room_id: seat.roomId }),
   }
-  const rpc = seat.action === 'start' ? 'start_room_round' : `${seat.action}_room`
-  const { data, error } = await lobbyClient().rpc(rpc, args).abortSignal(signal)
+  // Only discovery uses the new contract. Creation and gameplay stay on v1.
+  const legacy = seat.action === 'start' ? 'start_room_round' : `${seat.action}_room`
+  const discover = seat.action === 'join' || seat.action === 'sync'
+  const call = (name: string) => lobbyClient().rpc(name, args).abortSignal(signal)
+  let response = await call(discover ? `${legacy}_v2` : legacy)
+  // A pre-007 server has no discovery RPC. Never retry a denied or ambiguous
+  // seat claim via another endpoint.
+  const missing = discover && response.error?.code === 'PGRST202'
+  if (missing && !signal.aborted) response = await call(legacy)
+  const { data, error } = response
   if (error || !data || !(['ready', 'waiting'].includes(data.status) ||
     Object.hasOwn(messages, data.status))) throw new Error('Lobby request failed')
+  if (data.status !== 'ready' && data.status !== 'waiting') return data
+  if ((!discover || missing) && !('mode' in data || 'difficulty' in data || 'protocolVersion' in data)) {
+    return { ...data, mode: 'clinical', difficulty: 'Beginner', protocolVersion: 1 }
+  }
+  if (data.mode !== 'clinical' || data.difficulty !== 'Beginner' || data.protocolVersion !== 1) {
+    return { status: 'upgrade_required' }
+  }
   return data
 }
 
