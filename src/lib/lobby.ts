@@ -6,12 +6,30 @@ const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 export const lobbyConfigured = Boolean(url && key)
 
+export const mathLevels = ['Beginner', 'Average', 'Pro'] as const
+export const topics = ['General', 'Animals', 'Science', 'Objects', 'Geography'] as const
+export type Settings =
+  | { mode: 'clinical', category: null, difficulty: 'Beginner' }
+  | { mode: 'math', category: null, difficulty: typeof mathLevels[number] }
+  | { mode: 'trivia', category: typeof topics[number], difficulty: 'General' }
+export type RoomMode = Settings['mode']
+
 export type Seat = { token: string } & (
-  | { action: 'create' }
+  | { action: 'create', settings?: Settings } // no settings = pre-upgrade pending intent
   | { action: 'join', code: string }
   | { action: 'sync', roomId: string }
-  | { action: 'leave', roomId: string, started?: boolean }
+  | { action: 'leave', roomId: string, expectedRoundId?: string | null }
 )
+export type ActiveSeat = Extract<Seat, { action: 'sync' }>
+
+export function clock(seconds: number | null) {
+  if (seconds === null) return 'Unsolved'
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+export function raceTime(ms: number | null) {
+  return ms === null ? 'Unsolved' : (ms / 1000).toFixed(3) + ' s'
+}
 
 export type Progress = {
   revealedClues: string[]
@@ -21,34 +39,40 @@ export type Progress = {
   adjustedSeconds: number | null
 }
 
-export type RoundResult = {
-  outcome: 'winner' | 'draw' | 'no_winner'
-  winnerSeat: 1 | 2 | null
-  player1AdjustedSeconds: number | null
-  player2AdjustedSeconds: number | null
-  answer: string
-  explanation: string
-}
-
-export type Room = {
+type Outcome = { outcome: 'winner' | 'draw' | 'no_winner', winnerSeat: 1 | 2 | null }
+type Score = { elapsedMs: number | null, correct: number, answered: number }
+type QuizQuestion = { topic: string, prompt: string, choices: string[] }
+type Gameplay = {
   mode: 'clinical'
-  difficulty: 'Beginner'
-  protocolVersion: 1
+  myProgress: Progress | null
+  round: {
+    id: string, title: string, setting: string, patientDialogue: string, question: string
+  } | null
+  result: Outcome & {
+    player1AdjustedSeconds: number | null, player2AdjustedSeconds: number | null
+    answer: string, explanation: string
+  } | null
+} | ({
+  myProgress: Score & { solved: boolean } | null
+  result: Outcome & { players: [Score, Score] } | null
+} & (
+  | { mode: 'math', round: { id: string, prompt: string } | null }
+  | { mode: 'trivia', round: { id: string, question: QuizQuestion | null } | null }
+))
+
+export type Room = Settings & Gameplay & {
+  protocolVersion: 1 | 2
+  roundId: string | null
+  roundNumber: number
+  revision: number
+  hostReady: boolean
+  guestReady: boolean
+  actionStatus?: 'revealed' | 'answered' | 'incorrect' | 'solved'
   phase: 'lobby' | 'countdown' | 'playing' | 'finished' | 'untimed'
   serverNow: string
   startedAt: string | null
   deadlineAt: string | null
   finishedAt: string | null
-  result: RoundResult | null
-  myProgress: Progress | null
-  round: {
-    id: string
-    title: string
-    difficulty: string
-    setting: string
-    patientDialogue: string
-    question: string
-  } | null
   status: 'waiting' | 'ready'
   roomId: string
   roomCode: string
@@ -59,6 +83,12 @@ export type Room = {
 }
 
 export const messages = {
+  invalid_request: 'This request is no longer valid.',
+  stale_round: 'The round has changed. Refreshing…',
+  stale_revision: 'Readiness changed. Refreshing…',
+  round_not_finished: 'This round is still in progress.',
+  rematch_not_ready: 'Both players must agree to a rematch.',
+  unsupported_category: 'Choose a supported category.',
   unsupported_mode: 'Multiplayer is unavailable for this mode.',
   unsupported_difficulty: 'Multiplayer is unavailable for this difficulty.',
   upgrade_required: 'Refresh Case Rush to use this room.',
@@ -80,11 +110,16 @@ export const messages = {
 }
 
 type Response = Room | { status: keyof typeof messages }
+type LegacyRoom = Omit<Extract<Room, { mode: 'clinical' }>,
+  'mode' | 'difficulty' | 'category' | 'protocolVersion' | 'roundId' | 'roundNumber'
+  | 'revision' | 'hostReady' | 'guestReady'>
 
-export function newSeat(code?: string): Seat {
+export function newSeat(intent: Settings | string): Seat {
   const bytes = crypto.getRandomValues(new Uint8Array(32))
   const token = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
-  return code ? { action: 'join', code, token } : { action: 'create', token }
+  return typeof intent === 'string'
+    ? { action: 'join', code: intent, token }
+    : { action: 'create', settings: intent, token }
 }
 
 export function saveSeat(seat: Seat | null) {
@@ -107,10 +142,13 @@ export function restoreSeat(): Seat | null {
 
 let client: SupabaseClient | undefined
 
-// Start is transient. Refresh always restores sync, even during a lost Start response.
-type RoomRequest = Seat | { action: 'start', roomId: string, token: string }
+// Control requests are transient. After refresh, sync is the authority.
+export type Control = {
+  protocolVersion: 1 | 2, expectedRoundId: string | null, revision: number
+} & ({ action: 'start', id: string } | { action: 'ready', ready: boolean })
+type RoomRequest = Seat | (Control & { roomId: string, token: string })
 
-function lobbyClient() {
+export function lobbyClient() {
   client ??= createClient(url, key, {
     auth: {
       storageKey: 'case-rush-lobby-auth',
@@ -120,32 +158,58 @@ function lobbyClient() {
   return client
 }
 
+function normalize(data: Response | LegacyRoom, legacy: boolean): Response {
+  if (!data || !('roomId' in data)) {
+    if (data && Object.hasOwn(messages, data.status)) return data
+    throw new Error('Lobby request failed')
+  }
+  if (!('protocolVersion' in data) && !legacy) return { status: 'upgrade_required' }
+  if (!('protocolVersion' in data) ||
+    data.protocolVersion === 1 && data.mode === 'clinical' && data.difficulty === 'Beginner') {
+    return { ...data, mode: 'clinical', difficulty: 'Beginner', category: null, protocolVersion: 1,
+      roundId: data.round?.id ?? null, roundNumber: data.phase === 'lobby' ? 0 : 1,
+      revision: 0, hostReady: false, guestReady: false }
+  }
+  if (data.protocolVersion !== 2 ||
+    !(data.mode === 'clinical' && data.difficulty === 'Beginner' && data.category === null ||
+      data.mode === 'math' && mathLevels.includes(data.difficulty) && data.category === null ||
+      data.mode === 'trivia' && data.difficulty === 'General' && topics.includes(data.category))) {
+    return { status: 'upgrade_required' }
+  }
+  return data
+}
+
 export async function requestRoom(seat: RoomRequest, signal: AbortSignal): Promise<Response> {
-  const args = {
+  const base = {
     p_token: seat.token,
     ...('code' in seat && { p_code: seat.code }),
     ...('roomId' in seat && { p_room_id: seat.roomId }),
   }
-  // Only discovery uses the new contract. Creation and gameplay stay on v1.
-  const legacy = seat.action === 'start' ? 'start_room_round' : `${seat.action}_room`
-  const discover = seat.action === 'join' || seat.action === 'sync'
-  const call = (name: string) => lobbyClient().rpc(name, args).abortSignal(signal)
-  let response = await call(discover ? `${legacy}_v2` : legacy)
-  // A pre-007 server has no discovery RPC. Never retry a denied or ambiguous
-  // seat claim via another endpoint.
-  const missing = discover && response.error?.code === 'PGRST202'
-  if (missing && !signal.aborted) response = await call(legacy)
-  const { data, error } = response
-  if (error || !data || !(['ready', 'waiting'].includes(data.status) ||
-    Object.hasOwn(messages, data.status))) throw new Error('Lobby request failed')
-  if (data.status !== 'ready' && data.status !== 'waiting') return data
-  if ((!discover || missing) && !('mode' in data || 'difficulty' in data || 'protocolVersion' in data)) {
-    return { ...data, mode: 'clinical', difficulty: 'Beginner', protocolVersion: 1 }
+  const settings = seat.action === 'create' && seat.settings
+  const v2 = seat.action === 'join' || seat.action === 'sync' || !!settings ||
+    ('protocolVersion' in seat && seat.protocolVersion === 2) ||
+    (seat.action === 'leave' && 'expectedRoundId' in seat)
+  const args = {
+    ...base,
+    ...(seat.action === 'join' && { p_protocol: 2 }),
+    ...(settings && { p_mode: settings.mode, p_category: settings.category, p_difficulty: settings.difficulty }),
+    ...(v2 && 'expectedRoundId' in seat && { p_expected_round_id: seat.expectedRoundId }),
+    ...(v2 && 'revision' in seat && { p_revision: seat.revision }),
+    ...(v2 && seat.action === 'start' && { p_request_id: seat.id }),
+    ...(seat.action === 'ready' && { p_ready: seat.ready }),
   }
-  if (data.mode !== 'clinical' || data.difficulty !== 'Beginner' || data.protocolVersion !== 1) {
-    return { status: 'upgrade_required' }
-  }
-  return data
+  const name = seat.action === 'start' ? 'start_room_round'
+    : seat.action === 'ready' ? 'set_rematch_ready' : seat.action + '_room'
+  let response = await lobbyClient().rpc(v2 ? name + '_v2' : name, args).abortSignal(signal)
+  // A missing RPC can fall back on old deployments only. Don't reissue denied
+  // or ambiguous requests, or ever downgrade round-specific commands.
+  const missing = response.error?.code === 'PGRST202'
+  const fallback = missing && (seat.action === 'join' || seat.action === 'sync' ||
+    settings && settings.mode === 'clinical')
+  if (fallback && !signal.aborted) response = await lobbyClient().rpc(name, base).abortSignal(signal)
+  else if (missing) return { status: 'v2_disabled' }
+  if (response.error) throw new Error('Lobby request failed')
+  return normalize(response.data, !v2 || !!fallback)
 }
 
 // randomUUID is unavailable on local HTTP phone connections.
@@ -158,25 +222,36 @@ export function gameplayId() {
   ).join('')
 }
 
-export type Play = { id: string } & (
+export type Play = { id: string, roundId: string } & (
   | { kind: 'clue', previousCount: number }
-  | { kind: 'guess', guess: string }
+  | { kind: 'guess', value: string }
+  | { kind: 'choice', value: string, index: number }
 )
 
-type PlayResult =
-  | { status: 'revealed', clueNumber: number, clue: string }
-  | { status: 'incorrect' | 'solved' | 'already_solved' | 'no_more_clues'
-      | 'invalid_guess' | 'invalid_request' | 'round_not_started' | 'round_finished' | 'countdown'
-      | 'closed' | 'expired' | 'invalid_session' }
+type PlayResult = Room | { status: 'incorrect' | 'already_solved' | 'no_more_clues'
+  | 'invalid_guess' | 'invalid_request' | 'round_not_started' | 'round_finished' | 'countdown'
+  | keyof typeof messages }
 
 export async function play(
-  seat: Extract<Seat, { action: 'sync' }>, action: Play, signal: AbortSignal,
+  seat: ActiveSeat, version: number, action: Play, signal: AbortSignal,
 ): Promise<PlayResult> {
-  const rpc = action.kind === 'clue' ? 'reveal_room_clue' : 'submit_room_guess'
-  const { data, error } = await lobbyClient().rpc(rpc, {
-    p_room_id: seat.roomId, p_token: seat.token, p_request_id: action.id,
-    ...(action.kind === 'guess' && { p_guess: action.guess }),
+  const base = { p_room_id: seat.roomId, p_token: seat.token, p_request_id: action.id }
+  if (version === 1) {
+    if (action.kind === 'choice') return { status: 'invalid_request' }
+    const rpc = action.kind === 'clue' ? 'reveal_room_clue' : 'submit_room_guess'
+    const { data, error } = await lobbyClient().rpc(rpc, {
+      ...base, ...(action.kind === 'guess' && { p_guess: action.value }),
+    }).abortSignal(signal)
+    if (error || !data?.status) throw new Error('Gameplay request failed')
+    // Read the full authoritative state, including the clue penalty.
+    if (data.status === 'solved' || data.status === 'revealed') return requestRoom(seat, signal)
+    return data
+  }
+  const { data, error } = await lobbyClient().rpc('submit_room_action_v2', {
+    ...base, p_round_id: action.roundId, p_action: action.kind,
+    p_value: action.kind === 'clue' ? null : action.value,
+    p_index: action.kind === 'choice' ? action.index : null,
   }).abortSignal(signal)
   if (error || !data?.status) throw new Error('Gameplay request failed')
-  return data
+  return data.roomId ? normalize(data, false) : data
 }

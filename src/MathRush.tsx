@@ -3,11 +3,12 @@ import { generateQuestion, type Level, type Question } from '../arcade-preview/q
 import s from './MathRush.module.css'
 
 import { avatars, chooseAvatar, loadProfile, recordFinish, usingMemory, type Avatar } from './mathRushStorage'
+import { useMathSound } from './useMathSound'
 import watch from './assets/math-rush/stopwatch.svg'
 
 const levels = ['Beginner', 'Average', 'Pro'] as const
 type Finish = ReturnType<typeof recordFinish> & { elapsed: number }
-type Run = { level: Level; question: Question; id: number; restored?: Finish }
+type Run = { level: Level; question: Question; id: number; replay: boolean; restored?: Finish }
 type Snapshot =
   | { screen: 'picker' }
   | { screen: 'ready'; level: Level }
@@ -26,7 +27,7 @@ function restore(): Snapshot {
         typeof question?.template === 'string' && typeof question.prompt === 'string' &&
         Number.isInteger(question.answer) && question.answer >= 0 &&
         Number.isFinite(finish?.elapsed) && finish.elapsed >= 0 &&
-        Number.isFinite(finish.best) && finish.best >= 0 &&
+        ((Number.isFinite(finish.best) && finish.best >= 0) || (finish.replay === true && finish.best === null)) &&
         typeof finish.improved === 'boolean') return saved
   }
   return { screen: 'picker' }
@@ -119,7 +120,7 @@ function Challenge({ run, beep, rematch, change }: {
     clearInterval(timer.current)
     const elapsed = performance.now() - start.current
     setTime(elapsed)
-    const finish = { elapsed, ...recordFinish(level, elapsed) }
+    const finish = { elapsed, ...recordFinish(level, elapsed, run.replay) }
     setDone(finish)
     remember({ screen: 'result', level, question, finish })
     beep(1040)
@@ -128,7 +129,7 @@ function Challenge({ run, beep, rematch, change }: {
   const seconds = (time / 1000).toFixed(2) + ' s'
   return (
     <article>
-      <div className={s.meta}>Solo · {level}{!done && <span>{seconds}</span>}</div>
+      <div className={s.meta}>{run.replay ? 'Replay' : 'Solo'} · {level}{!done && <span>{seconds}</span>}</div>
       <div className={s.prompt + (question.prompt.length > 14 ? ' ' + s.long : '')}>
         {question.prompt}
       </div>
@@ -137,9 +138,10 @@ function Challenge({ run, beep, rematch, change }: {
           Correct · Answer {question.answer}
           <div className={s.times}>
             <div>This Round<b>{seconds}</b></div>
-            <div>Personal Best<b>{(done.best / 1000).toFixed(2)} s</b></div>
+            <div>Personal Best<b>{done.best === null ? '—' : (done.best / 1000).toFixed(2) + ' s'}</b></div>
           </div>
           {done.improved && <em>★ New Personal Best</em>}
+          {run.replay && <small>Replays don’t change your best.</small>}
           {usingMemory() && <small>Saved for this session only</small>}
         </div>
         <button className={s.primary} onClick={rematch}>Rematch</button>
@@ -161,43 +163,19 @@ export default function MathRush({ onHome }: { onHome: () => void }) {
   const [initial] = useState(restore)
   const [ready, setReady] = useState(initial.screen === 'ready' ? initial.level : null)
   const [run, setRun] = useState<Run | null>(() => initial.screen === 'result'
-    ? { id: 1, level: initial.level, question: initial.question, restored: initial.finish }
+    ? { id: 1, level: initial.level, question: initial.question, replay: initial.finish.replay === true, restored: initial.finish }
     : null)
   const [count, setCount] = useState(initial.screen === 'result' ? 0 : 6)
-  const [muted, setMuted] = useState(false)
-  const sound = useRef<AudioContext | null>(null)
-
-  useEffect(() => () => { void sound.current?.close() }, [])
-
-  function beep(hz: number) {
-    const audio = sound.current
-    if (!audio || audio.state !== 'running') return
-    const tone = audio.createOscillator()
-    const volume = audio.createGain()
-    tone.frequency.value = hz
-    volume.gain.setValueAtTime(.12, audio.currentTime)
-    volume.gain.exponentialRampToValueAtTime(.001, audio.currentTime + .14)
-    tone.connect(volume).connect(audio.destination)
-    tone.start()
-    tone.stop(audio.currentTime + .15)
-  }
-
-  function enableSound() {
-    if (!window.AudioContext) return
-    try {
-      sound.current ??= new AudioContext()
-      void sound.current.resume().catch(() => {})
-    } catch { /* Practice remains playable without audio. */ }
-  }
+  const { muted, toggleMute, enableSound, beep } = useMathSound()
 
   function begin(level: Level, replay = false) {
     // Only remember the level until a correct submission replaces this entry.
     remember({ screen: 'ready', level })
     setReady(null)
-    if (!muted) enableSound()
+    enableSound()
     const question = replay && run ? run.question : generateQuestion(level, run?.question)
     setCount(6)
-    setRun({ level, question, id: (run?.id ?? 0) + 1 })
+    setRun({ level, question, replay, id: (run?.id ?? 0) + 1 })
   }
 
   function changeDifficulty() {
@@ -218,7 +196,7 @@ export default function MathRush({ onHome }: { onHome: () => void }) {
     }
     timer = window.setTimeout(tick, 1700)
     return () => clearTimeout(timer)
-  }, [run])
+  }, [run, beep])
 
   return (
     <main className={s.rush}>
@@ -245,12 +223,8 @@ export default function MathRush({ onHome }: { onHome: () => void }) {
       </section>
       <footer>
         <button onClick={onHome} aria-label="Back to Case Rush home">← Home</button>
-        {run && <button className={s.replay} onClick={() => begin(run.level, true)}>Replay</button>}
-        <button aria-pressed={muted} onClick={() => {
-          if (muted) enableSound()
-          else void sound.current?.suspend()
-          setMuted(!muted)
-        }}>{muted ? 'Unmute' : 'Mute'}</button>
+        {run && count === 0 && <button className={s.replay} onClick={() => begin(run.level, true)}>Replay</button>}
+        <button aria-pressed={muted} aria-label="Mute sound" onClick={toggleMute}>{muted ? 'Unmute' : 'Mute'}</button>
       </footer>
     </main>
   )

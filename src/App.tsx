@@ -8,37 +8,10 @@ import TriviaRush from './TriviaRush'
 import HomeScreen from './HomeScreen'
 import ClinicalEntry, { DifficultyIcon } from './ClinicalEntry'
 import MultiplayerLobby from './MultiplayerLobby'
-import { restoreSeat } from './lib/lobby'
+import { gameplayId, restoreSeat, type RoomMode } from './lib/lobby'
 import './App.css'
 
-const difficulties = ['Beginner', 'Average', 'Pro'] as const
-type Difficulty = typeof difficulties[number]
-type Mode = 'Math Rush' | 'Trivia Rush' | 'Single Player' | 'Multiplayer' | 'Join'
-
-function DifficultyPicker({ selected, onSelect }: {
-  selected: Difficulty | null
-  onSelect: (level: Difficulty) => void
-}) {
-  return (
-    <fieldset>
-      <legend>Choose difficulty</legend>
-      {difficulties.map((level) => (
-        <label key={level}>
-          <input
-            type="radio"
-            name="difficulty"
-            value={level}
-            checked={selected === level}
-            onChange={() => onSelect(level)}
-          />
-          <DifficultyIcon level={level} />
-          <span>{level}</span>
-          {selected === level && <span aria-hidden="true">✓</span>}
-        </label>
-      ))}
-    </fieldset>
-  )
-}
+type Mode = 'Math Rush' | 'Trivia Rush' | 'Single Player' | { host?: RoomMode; joinOnly: boolean }
 
 const CLUE_PENALTY_SECONDS = 60
 
@@ -48,7 +21,7 @@ function formatTime(seconds: number) {
 
 type Action = () => Promise<() => void>
 
-function CasePreview({ data, onBack }: { data: Opening, onBack: () => void }) {
+function SoloCase({ data, onHome }: { data: Opening, onHome: () => void }) {
   const [clues, setClues] = useState<string[]>([])
   const [guess, setGuess] = useState('')
   const [options, setOptions] = useState<string[] | null>(null)
@@ -56,6 +29,7 @@ function CasePreview({ data, onBack }: { data: Opening, onBack: () => void }) {
   const [result, setResult] = useState<Result | null>(null)
   const [pending, setPending] = useState(false)
   const [retry, setRetry] = useState<Action | null>(null)
+  const resultHeading = useRef<HTMLHeadingElement>(null)
   const active = useRef(false)
   const busy = useRef(false)
   const completed = result !== null
@@ -68,8 +42,11 @@ function CasePreview({ data, onBack }: { data: Opening, onBack: () => void }) {
   const [elapsed, setElapsed] = useState(0)
 
   useLayoutEffect(() => {
+    if (completed) {
+      resultHeading.current?.focus()
+      return
+    }
     active.current = true
-    if (completed) return
     startedAt.current = performance.now()
     const timer = window.setInterval(() => {
       setElapsed(Math.floor((performance.now() - startedAt.current) / 1000))
@@ -100,7 +77,7 @@ function CasePreview({ data, onBack }: { data: Opening, onBack: () => void }) {
   function submitAnswer(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (locked || !guess.trim()) return
-    const id = crypto.randomUUID()
+    const id = gameplayId()
     const seconds = Math.floor((performance.now() - startedAt.current) / 1000)
     run(async () => {
       const response = await submitGuess(data.runId, id, guess, assisted)
@@ -116,7 +93,7 @@ function CasePreview({ data, onBack }: { data: Opening, onBack: () => void }) {
 
   function revealClue() {
     if (locked || revealed >= total) return
-    const id = crypto.randomUUID()
+    const id = gameplayId()
     run(async () => {
       const { clueNumber, clue } = await requestClue(data.runId, id)
       return () => setClues(previous =>
@@ -137,119 +114,124 @@ function CasePreview({ data, onBack }: { data: Opening, onBack: () => void }) {
   }
 
   return (
-    <main className="home preview">
-      <header>
-        <h1>{data.title}</h1>
-        {data.difficulty} · {data.setting}
-        <div className="clock" role="timer">Elapsed {formatTime(elapsed)}</div>
-      </header>
-      <section>
-        <h2>Patient</h2>
-        <blockquote>“{data.patientDialogue}”</blockquote>
-      </section>
-      <section>
-        <h2>Question</h2>
-        <strong>{data.question}</strong>
-      </section>
-      <section aria-live="polite">
-        <h2>Clues revealed {revealed}/{total}</h2>
-        {clues.map((clue, index) => (
-          <p key={clue}><strong>Clue {index + 1}</strong> {clue}</p>
-        ))}
-      </section>
-      <button
-        type="button"
-        disabled={locked || revealed >= total}
-        onClick={revealClue}
-      >
-        Ask for a clue
-      </button>
-      <form className="answer" onSubmit={submitAnswer}>
-        {assisted ? (
-          <fieldset className="choices" disabled={locked}>
-            <legend>Assisted Solve · One attempt</legend>
-            {options.map(option => (
-              <label key={option}>
-                <input
-                  type="radio"
-                  name="choice"
-                  value={option}
-                  checked={guess === option}
-                  onChange={() => setGuess(option)}
-                />
-                {option}
-              </label>
-            ))}
-          </fieldset>
-        ) : (
-          <>
-            <label htmlFor="guess">Your answer</label>
-            <input
-              id="guess"
-              type="text"
-              autoComplete="off"
-              value={guess}
-              disabled={locked}
-              onChange={event => {
-                setGuess(event.target.value)
-                setIncorrect(false)
-              }}
-            />
-          </>
-        )}
-        <button type="submit" disabled={locked || !guess.trim()}>
-          Submit Answer
-        </button>
-      </form>
-      <div role="status">
-        {retry && (
-          <section role="alert">
-            Couldn't confirm the request. Your progress is still on screen.
-            <button type="button" onClick={() => run(retry)}>Retry</button>
-          </section>
-        )}
-        {incorrect && (
-          <section className="feedback incorrect">
-            <h2>Not quite. Try again.</h2>
-          </section>
-        )}
-        {completed && (
-          <section className={result.status === 'unsolved' ? 'feedback incorrect' : 'feedback'}>
-            <h2>{result.status === 'unsolved' ? 'Not solved.' : assisted ? 'Solved with help.' : 'Correct'}</h2>
-            <strong>{assisted ? 'Assisted' : 'Unassisted'}</strong>
-            <dl className="round-stats">
-              <dt>Elapsed time</dt><dd>{formatTime(elapsed)}</dd>
-              <dt>Extra clues</dt><dd>{revealed}</dd>
-              {result.status === 'solved' && (
-                <>
-                  <dt>Clue penalty</dt><dd>+{formatTime(penalty)}</dd>
-                  <dt>Adjusted time</dt><dd>{formatTime(elapsed + penalty)}</dd>
-                </>
-              )}
-            </dl>
-            <p><strong>{result.answer}</strong> ({result.acceptedAnswers[0]}, also called {result.acceptedAnswers[1]})</p>
-            <p>{result.explanation}</p>
-          </section>
-        )}
-      </div>
-      {!completed && !assisted && revealed === total && (
-        <div className="assist">
+    <ClinicalEntry playing>
+      <div className="solo-case">
+        <header>
+          <h1>{data.title}</h1>
+          {data.difficulty} · {data.setting}
+          <div className="clock" role="timer">Elapsed {formatTime(elapsed)}</div>
+        </header>
+        <section>
+          <h2>Patient</h2>
+          <blockquote>“{data.patientDialogue}”</blockquote>
+        </section>
+        <section>
+          <h2>Question</h2>
+          <strong>{data.question}</strong>
+        </section>
+        <section aria-live="polite">
+          <h2>Clues revealed {revealed}/{total}</h2>
+          {clues.map((clue, index) => (
+            <p key={clue}><strong>Clue {index + 1}</strong> {clue}</p>
+          ))}
+        </section>
+        {!completed && <>
           <button
             type="button"
-            className="secondary"
-            aria-describedby="assist-note"
-            disabled={locked}
-            onClick={assist}
+            disabled={locked || revealed >= total}
+            onClick={revealClue}
           >
-            Assisted Solve
+            Ask for a clue (+1:00)
           </button>
-          <small id="assist-note">See four choices. You’ll get one assisted attempt.</small>
+          <form className="answer" onSubmit={submitAnswer}>
+            {assisted ? (
+              <fieldset className="choices" disabled={locked}>
+                <legend>Assisted Solve · One attempt</legend>
+                {options.map(option => (
+                  <label key={option}>
+                    <input
+                      type="radio"
+                      name="choice"
+                      value={option}
+                      checked={guess === option}
+                      onChange={() => setGuess(option)}
+                    />
+                    {option}
+                  </label>
+                ))}
+              </fieldset>
+            ) : (
+              <>
+                <label htmlFor="guess">Your answer</label>
+                <input
+                  id="guess"
+                  type="text"
+                  autoComplete="off"
+                  value={guess}
+                  disabled={locked}
+                  onChange={event => {
+                    setGuess(event.target.value)
+                    setIncorrect(false)
+                  }}
+                />
+              </>
+            )}
+            <button type="submit" disabled={locked || !guess.trim()}>
+              Submit Answer
+            </button>
+          </form>
+        </>}
+        <div role="status">
+          {retry && (
+            <section role="alert">
+              Couldn't confirm the request. Your progress is still on screen.
+              <button type="button" onClick={() => run(retry)}>Retry</button>
+            </section>
+          )}
+          {incorrect && (
+            <section className="feedback incorrect">
+              <h2>Not quite. Try again.</h2>
+            </section>
+          )}
+          {completed && (
+            <section className={result.status === 'unsolved' ? 'feedback incorrect' : 'feedback'}>
+              <h2 tabIndex={-1} ref={resultHeading}>
+                {result.status === 'unsolved' ? 'Not solved.' : assisted ? 'Solved with help.' : 'Correct'}
+              </h2>
+              <strong>{assisted ? 'Assisted' : 'Unassisted'}</strong>
+              <dl className="round-stats">
+                <dt>Elapsed time</dt><dd>{formatTime(elapsed)}</dd>
+                <dt>Extra clues</dt><dd>{revealed}</dd>
+                {result.status === 'solved' && (
+                  <>
+                    <dt>Clue penalty</dt><dd>+{formatTime(penalty)}</dd>
+                    <dt>Adjusted time</dt><dd>{formatTime(elapsed + penalty)}</dd>
+                  </>
+                )}
+              </dl>
+              <p><strong>{result.answer}</strong>{result.acceptedAnswers.length > 0 && ` (${result.acceptedAnswers.join(', ')})`}</p>
+              <p>{result.explanation}</p>
+            </section>
+          )}
         </div>
-      )}
-      <button type="button" className="back" onClick={onBack}>
-        Back to Difficulty
-      </button>
-    </main>
+        {!completed && !assisted && revealed === total && (
+          <div className="assist">
+            <button
+              type="button"
+              aria-describedby="assist-note"
+              disabled={locked}
+              onClick={assist}
+            >
+              Assisted Solve
+            </button>
+            <small id="assist-note">See four choices. You’ll get one assisted attempt.</small>
+          </div>
+        )}
+        <button type="button" className="back" onClick={onHome}>
+          ← Home
+        </button>
+      </div>
+    </ClinicalEntry>
   )
 }
 
@@ -264,9 +246,8 @@ function soloRoute() {
 
 function App() {
   const [mode, setMode] = useState<Mode | null>(() =>
-    soloRoute() ?? (restoreSeat() ? 'Multiplayer' : null)
+    soloRoute() ?? (restoreSeat() ? { joinOnly: false } : null)
   )
-  const [selected, setSelected] = useState<Difficulty | null>(null)
   const [opening, setOpening] = useState<Opening | null>(null)
   const [starting, setStarting] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -307,7 +288,7 @@ function App() {
   }
 
   if (opening) {
-    return <CasePreview data={opening} onBack={() => setOpening(null)} />
+    return <SoloCase data={opening} onHome={goHome} />
   }
 
   async function begin() {
@@ -334,34 +315,34 @@ function App() {
   function goHome() {
     cancelStart()
     setFailed(false)
-    setSelected(null)
+    setOpening(null)
     setMode(null)
   }
 
   if (mode === 'Math Rush') return <MathRush onHome={exitSolo} />
   if (mode === 'Trivia Rush') return <TriviaRush onHome={exitSolo} />
-  if (mode === 'Multiplayer' || mode === 'Join') {
-    return <MultiplayerLobby onBack={goHome} joinOnly={mode === 'Join'} />
+  if (mode && typeof mode === 'object') {
+    return <MultiplayerLobby mode={mode.host} onBack={goHome} joinOnly={mode.joinOnly} />
   }
 
   if (mode) {
     return (
       <ClinicalEntry>
         <h1>{mode}</h1>
-        <DifficultyPicker selected={selected} onSelect={level => {
-          cancelStart()
-          setFailed(false)
-          setSelected(level)
-        }} />
-        {mode === 'Single Player' && selected === 'Beginner' && (
-          <>
-            <button type="button" disabled={starting} onClick={begin}>Start Case</button>
-            {failed && (
-              <p role="alert">{configured
-                ? 'Could not start the case. Please try again.'
-                : 'Set the Supabase URL and publishable key in .env.local and restart Vite.'}</p>
-            )}
-          </>
+        <fieldset>
+          <legend>Difficulty</legend>
+          <label>
+            <input type="radio" name="difficulty" value="Beginner" checked readOnly />
+            <DifficultyIcon level="Beginner" />
+            Beginner
+            <span aria-hidden="true">✓</span>
+          </label>
+        </fieldset>
+        <button type="button" disabled={starting} onClick={begin}>{starting ? 'Starting…' : 'Start Case'}</button>
+        {failed && (
+          <p role="alert">{configured
+            ? 'Could not start the case. Please try again.'
+            : 'Clinical Cases is currently unavailable.'}</p>
         )}
         <button type="button" className="back" onClick={goHome}>
           Back to Home
@@ -375,8 +356,8 @@ function App() {
       onMath={enterMath}
       onTrivia={enterTrivia}
       onSolo={() => setMode('Single Player')}
-      onFriend={() => setMode('Multiplayer')}
-      onJoin={() => setMode('Join')}
+      onFriend={host => setMode({ host, joinOnly: false })}
+      onJoin={() => setMode({ joinOnly: true })}
     />
   )
 }

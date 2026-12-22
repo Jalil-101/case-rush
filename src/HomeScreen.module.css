@@ -7,23 +7,20 @@
 
 .screen {
   --gap: clamp(14px, 3.7vw, 24px);
-  --card-width: min(93.6vw, 32rem);
   --trivia-ratio: 1.8;
-  /* Grow the centered page by exactly one row, leaving the first row in place. */
-  --extra: calc(var(--gap) + var(--card-width) / var(--trivia-ratio));
   --cream: #fff7e8;
   --aqua: #23e7d8;
   margin: -1rem;
   width: 100vw;
-  min-height: calc(100vh + var(--extra));
-  min-height: calc(100dvh + var(--extra));
+  min-height: 100vh;
+  min-height: 100dvh;
   padding: max(2rem, env(safe-area-inset-top)) 3.2vw max(2rem, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   color: var(--cream);
-  background: radial-gradient(ellipse at 50% 28%, #043346, transparent 65%) top / 100% calc(100% - var(--extra)) no-repeat, #001421;
+  background: radial-gradient(ellipse at 50% 28%, #043346, transparent 65%), #001421;
   font-family: system-ui, sans-serif;
 }
 
@@ -146,6 +143,7 @@
 
 .actions {
   display: flex;
+  max-width: 100%;
   gap: 2.5cqw;
   margin-top: 6cqw;
 }
@@ -158,7 +156,7 @@
   color: #001524;
   border: none;
   border-radius: 2.3cqw;
-  padding: 2.6cqw 5.4cqw;
+  padding: 2.6cqw 4.4cqw;
   background: linear-gradient(140deg, #26e5d5, #0ab5aa);
   box-shadow: inset 0 1px #ffffff50, 0 3px 7px #00111c40;
 }
@@ -184,7 +182,6 @@
 
 @media (min-width: 900px) {
   .screen {
-    --card-width: calc((min(93.6vw, 73rem) - var(--gap)) / 2);
     --trivia-ratio: 1.68;
   }
   .cards .trivia { translate: calc(50% + var(--gap) / 2) 0; }

@@ -58,10 +58,12 @@ export function chooseAvatar(avatarId: Avatar) {
   save({ ...loadProfile(), avatarId })
 }
 
-export function recordFinish(level: Level, elapsed: number) {
+export function recordFinish(level: Level, elapsed: number, replay = false) {
   const profile = loadProfile()
   const previous = profile.bestMs[level]
-  if (previous !== null && elapsed >= previous) return { best: previous, improved: false }
+  if (replay || (previous !== null && elapsed >= previous)) {
+    return { best: previous, improved: false, replay }
+  }
   save({ ...profile, bestMs: { ...profile.bestMs, [level]: elapsed } })
-  return { best: elapsed, improved: previous !== null }
+  return { best: elapsed, improved: previous !== null, replay }
 }

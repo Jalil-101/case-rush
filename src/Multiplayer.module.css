@@ -1,0 +1,155 @@
+.scene {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  width: 100vw;
+  margin: -1rem;
+  padding: max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));
+  color: #ffefc5;
+  background: radial-gradient(ellipse at 50% 20%, #063950, #030e1b 75%);
+}
+
+.arcade, .scoreboard, .join {
+  --accent: #23e5da;
+  width: min(100%, 444px);
+  text-align: center;
+  min-width: 0;
+}
+
+.arcade, .join {
+  background: #001932;
+  border: 2px solid #00afb2;
+  border-radius: 18px;
+  padding: clamp(14px,5vw,26px);
+}
+
+.arcade { border-top: 6px solid #ff7916; }
+.scoreboard { --accent: #d9ff4a; }
+
+.scene header, .scoreboard header {
+  font: italic 950 1.28rem/1 system-ui, sans-serif;
+  text-transform: uppercase;
+  margin-bottom: 20px;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+
+.arcade header b {
+  padding: 8px 6%;
+  font: 900 clamp(1.6rem,9vw,2.3rem)/1 Impact,system-ui,sans-serif;
+  transform: skew(-12deg);
+  background: #ffefc5;
+  color: #001932;
+  box-shadow: 8px 4px 0 #ff7916, -8px -4px 0 #00afb2;
+}
+
+.scoreboard header b {
+  font: 900 clamp(28px,9vw,38px)/1 system-ui;
+  text-transform: none;
+  padding: 0 4px 16px;
+  background: url('./assets/trivia/lime-underline.svg') bottom / 100% 12px no-repeat;
+}
+
+.body, .body > form, .share, .body fieldset {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: clamp(10px,2svh,16px);
+  line-height: 1.4;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.body :where(h1,h2,p,blockquote) { margin: 0; }
+.body h1 { font-size: clamp(1.35rem,6vw,1.75rem); }
+.body fieldset { border: 0; padding: 0; margin: 0; }
+.body legend { margin: 0 auto 12px; }
+.body label, .body legend { font-weight: 700; }
+
+.body > button, .share button, .body > form button, .body fieldset label,
+.body input:not([type=radio]), .body select {
+  cursor: pointer;
+  width: 100%;
+  border-radius: 10px;
+  min-height: 48px;
+  font: 780 1.05rem/1.25 system-ui;
+  border: 2px solid var(--accent, #23e5da);
+  color: #001932;
+  background: var(--accent, #23e5da);
+  padding: 10px;
+}
+
+.body input:not([type=radio]), .body select,
+.body button:global(.back), .body fieldset label {
+  background: #031528;
+  color: #fff9e8;
+}
+
+.body input:not([type=radio]) {
+  cursor: text;
+  text-align: center;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  min-width: 0;
+  font-size: 1.35rem;
+}
+
+.body input:read-only { user-select: all; }
+.body form input:global(#room-guess) { text-transform: none; letter-spacing: normal; }
+
+.body fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-inline: 16px;
+}
+
+.body input[type=radio] { accent-color: #ff7916; }
+.body fieldset label:has(:checked) { border-color: #ff7916; background: #083451; }
+.body > button:disabled, .body form button:disabled { opacity: .65; cursor: default; }
+.body button:enabled:hover { filter: brightness(1.1); }
+.body :focus-visible { outline: 3px solid #ffba4b; outline-offset: 3px; }
+.body [role=alert] { color: #ffd181; }
+
+.body .details, .clock, .case h2 {
+  font-size: .95rem;
+  font-weight: 800;
+  color: var(--accent, #23e5da);
+}
+
+.clock {
+  border-block: 1px solid #8ce7ed55;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-around;
+  gap: 8px;
+  padding: 8px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.body .case { text-align: left; display: grid; gap: .45rem; }
+.case blockquote, .outcome { background: #0b445c88; padding: 12px; border-radius: 8px; }
+.case blockquote { border-left: 3px solid #23e5da; }
+.equation { font-size: clamp(1.55rem,7vw,2.2rem); }
+.countdown strong {
+  display: block;
+  font: 950 italic clamp(70px,25vw,120px)/1.2 system-ui;
+  color: var(--accent, #23e5da);
+}
+.arcade .countdown strong { text-shadow: 4px 4px #001932,8px 8px #ff7916; color: #ffefc5; }
+
+.stats {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  gap: 7px 12px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  margin: 10px 0 0;
+}
+.stats dd { margin: 0; text-align: right; font-weight: 800; }
+.stats small { display: block; }
+
+@media (max-height: 720px) {
+  .body { gap: 8px; }
+  .scene header, .scoreboard header { margin-bottom: 8px; }
+}

@@ -189,6 +189,18 @@
   outline-offset: 3px;
 }
 
+.playing .brand { font-size: clamp(1.5rem, 9cqw, 2.5rem); }
+.playing .brand span { font-size: clamp(.9rem, 4cqw, 1.15rem); }
+.playing .panel {
+  width: min(100%, 34rem);
+  padding: clamp(1rem, 3vw, 1.6rem);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 799px) {
+  .playing { padding-top: max(env(safe-area-inset-top), min(16vw, 8svh)); }
+}
+
 @media (max-height: 700px) {
   .scene { padding-top: min(27vw, 15svh); }
   .panel { --gap: 10px; padding: 15px 18px; }

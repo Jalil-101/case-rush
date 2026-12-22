@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
 import s from './ClinicalEntry.module.css'
 
-export default function ClinicalEntry({ children }: { children: ReactNode }) {
+export default function ClinicalEntry({ children, playing = false }: { children: ReactNode; playing?: boolean }) {
   return (
-    <main className={s.scene}>
+    <main className={playing ? `${s.scene} ${s.playing}` : s.scene}>
       <div className={s.panel}>
         <header className={s.brand}>
           <span>Case Rush</span>

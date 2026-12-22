@@ -1,10 +1,11 @@
 import s from './HomeScreen.module.css'
+import type { RoomMode } from './lib/lobby'
 
 type Actions = {
   onMath: () => void
   onTrivia: () => void
   onSolo: () => void
-  onFriend: () => void
+  onFriend: (mode: RoomMode) => void
   onJoin: () => void
 }
 
@@ -20,22 +21,24 @@ export default function HomeScreen({ onMath, onTrivia, onSolo, onFriend, onJoin 
           <h2 id="math-title">Math Rush</h2>
           <p>Race the clock.</p>
           <div className={s.actions}>
-            <button type="button" onClick={onMath}>Solo practice</button>
+            <button type="button" onClick={onMath} aria-label="Math Rush solo practice">Solo practice</button>
+            <button type="button" onClick={() => onFriend('math')} aria-label="Play a friend in Math Rush">Play a friend</button>
           </div>
         </section>
         <section className={s.clinical} aria-labelledby="clinical-title">
           <h2 id="clinical-title">Clinical<br />Cases</h2>
           <p>Follow the clues.</p>
           <div className={s.actions}>
-            <button type="button" onClick={onSolo}>Play solo</button>
-            <button type="button" onClick={onFriend}>Play a friend</button>
+            <button type="button" onClick={onSolo} aria-label="Play solo in Clinical Cases">Play solo</button>
+            <button type="button" onClick={() => onFriend('clinical')} aria-label="Play a friend in Clinical Cases">Play a friend</button>
           </div>
         </section>
         <section className={s.trivia} aria-labelledby="trivia-title">
           <h2 id="trivia-title">Trivia Rush</h2>
           <p>Think fast.</p>
           <div className={s.actions}>
-            <button type="button" onClick={onTrivia} aria-label="Trivia Rush Solo practice">Solo practice</button>
+            <button type="button" onClick={onTrivia} aria-label="Play solo in Trivia Rush">Play solo</button>
+            <button type="button" onClick={() => onFriend('trivia')} aria-label="Play a friend in Trivia Rush">Play a friend</button>
           </div>
         </section>
       </div>

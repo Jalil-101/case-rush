@@ -1,55 +1,48 @@
-import type { Progress, Room } from './lib/lobby'
-
-function time(seconds: number | null) {
-  if (seconds === null) return 'Unsolved'
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-}
-
-export function PlayClock({ seconds, penalty }: { seconds: number, penalty: number }) {
-  return (
-    <div className="match-clock">
-      <span role="timer">Time left <strong>{time(seconds)}</strong></span>
-      <span>Clue penalty +{time(penalty)}</span>
-    </div>
-  )
-}
+import { clock, raceTime, type Progress, type Room } from './lib/lobby'
+import s from './Multiplayer.module.css'
 
 export function Breakdown({ progress }: { progress: Progress }) {
   return (
-    <dl className="round-stats">
-      <dt>Your elapsed time</dt><dd>{time(progress.elapsedSeconds)}</dd>
-      <dt>Your clue penalty</dt><dd>+{time(progress.penaltySeconds)}</dd>
-      <dt>Your adjusted time</dt><dd>{time(progress.adjustedSeconds)}</dd>
+    <dl className={s.stats}>
+      <dt>Your elapsed time</dt><dd>{clock(progress.elapsedSeconds)}</dd>
+      <dt>Your clue penalty</dt><dd>+{clock(progress.penaltySeconds)}</dd>
+      <dt>Your adjusted time</dt><dd>{clock(progress.adjustedSeconds)}</dd>
     </dl>
   )
 }
 
 export default function MultiplayerResults({ room }: { room: Room }) {
-  const { result, myProgress, yourSeat } = room
-  if (room.phase !== 'finished' || !result) return <p>Confirming results…</p>
+  const { result, yourSeat } = room
+  if (!result) return <p role="status">Confirming results…</p>
   const heading = result.outcome === 'draw' ? 'Draw'
     : result.outcome === 'no_winner' ? 'No winner'
     : result.winnerSeat === yourSeat ? 'You won!' : `Player ${result.winnerSeat} won`
 
-  return (
-    <>
-      <section className="feedback">
-        <h2>{heading}</h2>
-        <strong>Adjusted times</strong>
-        <dl className="round-stats">
-          <dt>Player 1 {yourSeat === 1 && '(you)'}</dt>
-          <dd>{time(result.player1AdjustedSeconds)}</dd>
-          <dt>Player 2 {yourSeat === 2 && '(you)'}</dt>
-          <dd>{time(result.player2AdjustedSeconds)}</dd>
-        </dl>
-      </section>
-      {myProgress && <Breakdown progress={myProgress} />}
-      <section>
+  function score(i: number) {
+    if (room.mode === 'clinical') return clock(i === 0 ? room.result!.player1AdjustedSeconds : room.result!.player2AdjustedSeconds)
+    const player = room.result!.players[i]
+    if (room.mode === 'math') return raceTime(player.elapsedMs)
+    return <>{player.correct}/5 · {raceTime(player.elapsedMs)}
+      {player.answered < 5 && <small> · {5 - player.answered} unanswered</small>}</>
+  }
+
+  return <>
+    <section className={s.outcome} role="status">
+      <h2>{heading}</h2>
+      <p>{room.mode === 'clinical' ? 'Adjusted times'
+        : room.mode === 'math' ? 'First correct answer wins' : 'Correct answers · Answer time'}</p>
+      <dl className={s.stats}>
+        <dt>Player 1 {yourSeat === 1 && '(you)'}</dt><dd>{score(0)}</dd>
+        <dt>Player 2 {yourSeat === 2 && '(you)'}</dt><dd>{score(1)}</dd>
+      </dl>
+    </section>
+    {room.mode === 'clinical' && room.result && <>
+      {room.myProgress && <Breakdown progress={room.myProgress} />}
+      <section className={s.case}>
         <h2>Answer</h2>
-        <p><strong>{result.answer}</strong></p>
-        <h2>Explanation</h2>
-        <p>{result.explanation}</p>
+        <strong>{room.result.answer}</strong>
+        <p>{room.result.explanation}</p>
       </section>
-    </>
-  )
+    </>}
+  </>
 }

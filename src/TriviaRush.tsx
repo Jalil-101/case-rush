@@ -1,15 +1,19 @@
 ﻿import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { bank, draw, openQuestion, type Question } from '../trivia-preview/questions.js'
+import TriviaQuestion from './TriviaQuestion'
+import DailyTrivia from './DailyTrivia'
 import s from './TriviaRush.module.css'
 
 type Result = { score: number; ms: number; ids: string[] }
 type Screen =
   | { phase: 'landing' }
+  | { phase: 'daily' }
   | { phase: 'countdown'; questions: Question[] }
   | { phase: 'quiz'; questions: Question[]; index: number; score: number; ms: number }
   | { phase: 'results'; result: Result }
 
 function restore(): Screen {
+  if (history.state?.triviaDaily === true) return { phase: 'daily' }
   const result = history.state?.triviaResult
   if (result && Number.isInteger(result.score) && result.score >= 0 && result.score <= 5 &&
       Number.isFinite(result.ms) && result.ms >= 0 && Array.isArray(result.ids) &&
@@ -42,12 +46,10 @@ function Quiz({ question, index, advance }: {
   advance: (correct: boolean, ms: number) => void
 }) {
   const [selected, setSelected] = useState<string>()
-  const prompt = useRef<HTMLHeadingElement>(null)
   const accept = useRef<ReturnType<typeof openQuestion> | null>(null)
   const timer = useRef<number>(0)
 
   useLayoutEffect(() => {
-    prompt.current?.focus()
     accept.current = openQuestion(question)
     return () => clearTimeout(timer.current)
   }, [question])
@@ -59,41 +61,10 @@ function Quiz({ question, index, advance }: {
     timer.current = window.setTimeout(() => advance(result.correct, result.ms), 1000)
   }
 
-  useEffect(() => {
-    function shortcut(event: KeyboardEvent) {
-      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
-          event.repeat || !/^[1-4]$/.test(event.key)) return
-      event.preventDefault()
-      choose(question.choices[Number(event.key) - 1])
-    }
-    window.addEventListener('keydown', shortcut)
-    return () => window.removeEventListener('keydown', shortcut)
-  })
-
-  return <section>
-    <div className={s.row}>
-      <strong id="trivia-step">Question {index + 1} of 5</strong>
-      <span className={s.topic}>{question.topic}</span>
-    </div>
-    <div className={s.progress} aria-hidden="true">
-      {[0, 1, 2, 3, 4].map(i => <i key={i} className={i <= index ? s.filled : undefined} />)}
-    </div>
-    <h2 ref={prompt} tabIndex={-1} aria-describedby="trivia-step">{question.prompt}</h2>
-    <div className={s.choices}>
-      {question.choices.map((choice, i) => {
-        const right = choice === question.answer
-        const marked = selected && (right || choice === selected)
-        return <button key={choice} disabled={!!selected} onClick={() => choose(choice)}
-          className={marked ? right ? s.right : s.wrong : undefined}>
-          <span>{i + 1}</span>{choice}
-          {marked && <b aria-hidden="true">{right ? '✓' : '✕'}</b>}
-        </button>
-      })}
-    </div>
-    <p className={s.feedback} role="status">
-      {selected && (selected === question.answer ? 'Correct!' : 'Incorrect. Answer: ' + question.answer)}
-    </p>
-  </section>
+  return <TriviaQuestion question={question} index={index} selected={selected}
+    choose={choose} answer={question.answer}>
+    {selected && (selected === question.answer ? 'Correct!' : 'Incorrect. Answer: ' + question.answer)}
+  </TriviaQuestion>
 }
 
 export default function TriviaRush({ onHome }: { onHome: () => void }) {
@@ -104,10 +75,15 @@ export default function TriviaRush({ onHome }: { onHome: () => void }) {
     window.scrollTo(0, 0)
   }, [])
 
+  function daily() {
+    history.replaceState({ ...history.state, triviaDaily: true, triviaResult: null }, '')
+    setScreen({ phase: 'daily' })
+  }
+
   function start() {
     const previous = screen.phase === 'results' ? screen.result.ids.map(id => ({ id })) : []
     // During a run the history entry only remembers how to get home.
-    history.replaceState({ ...history.state, triviaResult: null }, '')
+    history.replaceState({ ...history.state, triviaResult: null, triviaDaily: false }, '')
     setScreen({ phase: 'countdown', questions: draw(previous) })
   }
 
@@ -134,9 +110,11 @@ export default function TriviaRush({ onHome }: { onHome: () => void }) {
         {landing && <section className={s.intro}>
           <div className={s.topic}>General knowledge</div>
           <h1>Trivia Rush</h1>
-          <p>5 questions · 4 choices each<br />Only your answering time counts.</p>
-          <button onClick={start}>Start</button>
+          <p>5 questions · 4 choices each<br />Practice as often as you like.</p>
+          <button onClick={start}>Start practice</button>
+          <button className={s.daily} onClick={daily}>Daily challenge</button>
         </section>}
+        {screen.phase === 'daily' && <DailyTrivia onPractice={start} />}
         {screen.phase === 'countdown' && <Countdown onFinish={() =>
           setScreen({ phase: 'quiz', questions: screen.questions, index: 0, score: 0, ms: 0 })} />}
         {screen.phase === 'quiz' && <Quiz key={screen.index} index={screen.index}
@@ -147,6 +125,7 @@ export default function TriviaRush({ onHome }: { onHome: () => void }) {
           <strong>{screen.result.score * 20}% accuracy</strong>
           <p>Total answering time <span className={s.time}>{(screen.result.ms / 1000).toFixed(2)} s</span></p>
           <button onClick={start}>Play Again</button>
+          <button className={s.daily} onClick={daily}>Daily challenge</button>
         </section>}
         <button className={s.home} onClick={onHome}>← Home</button>
       </div>

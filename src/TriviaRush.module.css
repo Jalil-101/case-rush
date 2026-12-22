@@ -69,6 +69,7 @@
 .choices button:disabled { cursor: default; opacity: 1; }
 .choices .right { border-color: var(--mint); background: #0b4746; }
 .choices .wrong { border-color: #ffac85; background: #532e32; }
+.choices .selected { border-color: #ffbf56; }
 .content .feedback { min-height: 3em; margin: 14px 0 0; text-align: center; color: white; font-weight: 700; }
 .time { font-size: 26px; font-weight: 800; color: var(--cream); display: block; }
 .count { font-size: clamp(100px,35vw,180px); color: var(--mint); }
@@ -166,3 +167,25 @@
   margin: 0 auto;
   background: url('./assets/trivia/lime-underline.svg') center / 100% 100% no-repeat;
 }
+
+.content .daily {
+  background: transparent;
+  border-color: var(--mint);
+  color: var(--mint);
+  font-size: 17px;
+  min-height: 50px;
+  margin: 12px 0 0;
+}
+.board .daily { border-color: #8ce7ed; color: #8ce7ed; }
+.challenge { text-align: center; padding-bottom: 12px; }
+.challenge .row { margin-top: 16px; }
+.challenge > button:disabled { opacity: .65; cursor: wait; }
+.standings {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: clamp(12px,3.6vw,16px);
+  font-variant-numeric: tabular-nums;
+}
+.standings caption { font-weight: 800; margin: 0 0 10px; }
+.standings th, .standings td { padding: 8px 2px; border-bottom: 1px solid #426073; }
+.standings .mine { color: var(--mint); background: #0b4746; font-weight: 800; }
