@@ -1,0 +1,197 @@
+@font-face {
+  font-family: 'Rush Fallback';
+  src: local('Arial-BoldMT'), local('Arial Bold'), local('Roboto Black'), local('Roboto Bold');
+  font-weight: 1000;
+  size-adjust: 70%;
+}
+
+.screen {
+  --gap: clamp(14px, 3.7vw, 24px);
+  --card-width: min(93.6vw, 32rem);
+  --trivia-ratio: 1.8;
+  /* Grow the centered page by exactly one row, leaving the first row in place. */
+  --extra: calc(var(--gap) + var(--card-width) / var(--trivia-ratio));
+  --cream: #fff7e8;
+  --aqua: #23e7d8;
+  margin: -1rem;
+  width: 100vw;
+  min-height: calc(100vh + var(--extra));
+  min-height: calc(100dvh + var(--extra));
+  padding: max(2rem, env(safe-area-inset-top)) 3.2vw max(2rem, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--cream);
+  background: radial-gradient(ellipse at 50% 28%, #043346, transparent 65%) top / 100% calc(100% - var(--extra)) no-repeat, #001421;
+  font-family: system-ui, sans-serif;
+}
+
+.brand {
+  width: min(100%, 30rem);
+  text-align: center;
+  text-transform: uppercase;
+  container-type: inline-size;
+  margin-bottom: clamp(20px, 5vw, 36px);
+}
+
+.brand h1, .cards h2 {
+  margin: 0;
+  font-family: Impact, 'Rush Fallback', system-ui, sans-serif;
+  font-weight: 1000;
+  font-synthesis: none;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 0 .055em .045em #0009;
+}
+
+.brand h1 {
+  transform: rotate(-3deg) skewX(-15deg);
+  font-size: 21cqw;
+  letter-spacing: -.025em;
+}
+
+.brand h1::after {
+  content: '';
+  display: block;
+  margin: -1cqw auto 0;
+  width: 71%;
+  height: 4cqw;
+  background: var(--aqua);
+  clip-path: polygon(0 50%, 65% 0, 100% 35%, 62% 66%, 57% 100%, 59% 60%);
+}
+
+.brand p {
+  margin: 6cqw 0 0;
+  font-size: 4.5cqw;
+  font-weight: 850;
+  letter-spacing: .2em;
+}
+
+.cards {
+  display: grid;
+  gap: var(--gap);
+  width: min(100%, 32rem);
+}
+
+.cards section {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  container-type: inline-size;
+  padding: 5%;
+  background-color: #001524;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: 74% center;
+  border: 1.5px solid var(--aqua);
+  border-radius: clamp(17px, 4vw, 26px);
+  overflow: hidden;
+}
+
+.cards section::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 28%;
+  height: 2.4%;
+  background: linear-gradient(100deg, var(--aqua), #09aa9e);
+  clip-path: polygon(0 0, 100% 0, 93% 100%, 0 100%);
+}
+
+.math {
+  background-image: linear-gradient(90deg, #00192788, transparent 64%), url('./assets/home/math-rush.webp');
+  aspect-ratio: 2;
+}
+
+.clinical {
+  background-image: linear-gradient(90deg, #001724d9, #00182470 43%, transparent 69%), url('./assets/home/clinical-cases.webp');
+  aspect-ratio: 1.75;
+}
+
+.trivia {
+  background-image: linear-gradient(90deg, #001724d9, transparent 64%), url('./assets/home/trivia-rush.webp');
+  aspect-ratio: var(--trivia-ratio);
+}
+
+.cards .trivia h2 {
+  transform: none;
+  font: 850 9.6cqw/1.15 system-ui, sans-serif;
+  letter-spacing: normal;
+}
+
+.trivia h2::after {
+  content: '';
+  display: block;
+  height: 4cqw;
+  width: 91%;
+  margin-top: 1cqw;
+  background: url('./assets/trivia/lime-underline.svg') center / 100% 100% no-repeat;
+}
+
+.cards h2 {
+  font-size: 12cqw;
+  transform: skewX(-12deg);
+}
+
+.cards p {
+  margin: 3cqw 0 0;
+  font-size: 4.8cqw;
+  font-weight: 650;
+  font-style: italic;
+  text-shadow: 0 2px 4px #000;
+}
+
+.actions {
+  display: flex;
+  gap: 2.5cqw;
+  margin-top: 6cqw;
+}
+
+.screen button {
+  cursor: pointer;
+  min-height: 44px;
+  font: 800 5.35cqw/1.15 system-ui, sans-serif;
+  letter-spacing: -.035em;
+  color: #001524;
+  border: none;
+  border-radius: 2.3cqw;
+  padding: 2.6cqw 5.4cqw;
+  background: linear-gradient(140deg, #26e5d5, #0ab5aa);
+  box-shadow: inset 0 1px #ffffff50, 0 3px 7px #00111c40;
+}
+
+.screen .join {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .65em;
+  margin-top: clamp(26px, 7vw, 44px);
+  padding: .65em 1.5em;
+  background: #002032;
+  color: var(--cream);
+  border: 2px solid var(--aqua);
+  border-radius: .65em;
+  font-size: clamp(17px, 4.7vw, 22px);
+}
+
+.join svg { width: 1.55em; color: var(--aqua); }
+.screen button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+.screen button:hover { filter: brightness(1.12); }
+.screen button:active { transform: translateY(1px); }
+
+@media (min-width: 900px) {
+  .screen {
+    --card-width: calc((min(93.6vw, 73rem) - var(--gap)) / 2);
+    --trivia-ratio: 1.68;
+  }
+  .cards .trivia { translate: calc(50% + var(--gap) / 2) 0; }
+  .trivia h2 { margin-top: 4cqw; }
+  .cards { grid-template-columns: repeat(2, minmax(0,1fr)); width: min(100%, 73rem); }
+  .cards section { aspect-ratio: 1.68; justify-content: flex-end; }
+  .actions { margin-top: auto; }
+  .cards .math { background-position: 52% center; }
+  .math h2 { margin-top: 6cqw; font-size: 11.5cqw; }
+}

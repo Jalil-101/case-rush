@@ -4,6 +4,7 @@ import {
   type Progress, type Room, type Seat,
 } from './lib/lobby'
 import MultiplayerProgress from './MultiplayerProgress'
+import ClinicalEntry from './ClinicalEntry'
 import MultiplayerResults, { PlayClock } from './MultiplayerResults'
 
 type Snapshot = Room & { boundary: number | null }
@@ -45,7 +46,10 @@ function RoomCode({ code }: { code: string }) {
   )
 }
 
-export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
+export default function MultiplayerLobby({ onBack, joinOnly = false }: {
+  onBack: () => void
+  joinOnly?: boolean
+}) {
   const [seat, setSeat] = useState(restoreSeat)
   const [room, setRoom] = useState<Snapshot | null>(null)
   const [now, setNow] = useState(0)
@@ -213,20 +217,21 @@ export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
   }
 
   const normalized = code.trim().toUpperCase()
+  const Entry = !seat && !room ? ClinicalEntry : 'main'
   return (
-    <main className={round ? 'home mode lobby preview shared-round' : 'home mode lobby'}>
-      <h1>{round?.title ?? 'Multiplayer'}</h1>
+    <Entry className={round ? 'home mode lobby preview shared-round' : 'home mode lobby'}>
+      <h1>{round?.title ?? (joinOnly && !seat ? 'Join with a code' : 'Multiplayer')}</h1>
       {!lobbyConfigured ? (
         <p>Set the Supabase URL and publishable key in .env.local and restart Vite.</p>
       ) : !seat ? (
         <>
-          <button onClick={() => transition(newSeat())}>Create Room</button>
+          {!joinOnly && <button onClick={() => transition(newSeat())}>Create Room</button>}
           <form className="answer" onSubmit={event => {
             event.preventDefault()
             if (!validCode.test(normalized)) return setMessage(messages.invalid_code)
             transition(newSeat(normalized))
           }}>
-            <label htmlFor="join-code">Or enter a room code</label>
+            <label htmlFor="join-code">{joinOnly ? 'Clinical Cases room code' : 'Or enter a room code'}</label>
             <input id="join-code" value={code} placeholder="6 characters" autoComplete="off"
               autoCapitalize="characters" spellCheck={false} onChange={event => {
                 setCode(event.target.value)
@@ -309,6 +314,6 @@ export default function MultiplayerLobby({ onBack }: { onBack: () => void }) {
       {!room && <button className="back" onClick={exit}>
         {seat ? 'Abandon and Go Home' : 'Back to Home'}
       </button>}
-    </main>
+    </Entry>
   )
 }

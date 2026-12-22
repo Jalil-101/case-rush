@@ -4,20 +4,23 @@ import {
   type Opening, type Result,
 } from './lib/soloCase'
 import MathRush from './MathRush'
+import TriviaRush from './TriviaRush'
+import HomeScreen from './HomeScreen'
+import ClinicalEntry, { DifficultyIcon } from './ClinicalEntry'
 import MultiplayerLobby from './MultiplayerLobby'
 import { restoreSeat } from './lib/lobby'
 import './App.css'
 
 const difficulties = ['Beginner', 'Average', 'Pro'] as const
 type Difficulty = typeof difficulties[number]
-type Mode = 'Math Rush' | 'Single Player' | 'Multiplayer'
+type Mode = 'Math Rush' | 'Trivia Rush' | 'Single Player' | 'Multiplayer' | 'Join'
 
 function DifficultyPicker({ selected, onSelect }: {
   selected: Difficulty | null
   onSelect: (level: Difficulty) => void
 }) {
   return (
-    <fieldset className="choices">
+    <fieldset>
       <legend>Choose difficulty</legend>
       {difficulties.map((level) => (
         <label key={level}>
@@ -28,6 +31,7 @@ function DifficultyPicker({ selected, onSelect }: {
             checked={selected === level}
             onChange={() => onSelect(level)}
           />
+          <DifficultyIcon level={level} />
           <span>{level}</span>
           {selected === level && <span aria-hidden="true">✓</span>}
         </label>
@@ -250,10 +254,17 @@ function CasePreview({ data, onBack }: { data: Opening, onBack: () => void }) {
 }
 
 const mathHash = '#/math-rush'
+const triviaHash = '#/trivia-rush'
+
+function soloRoute() {
+  if (location.hash === mathHash) return 'Math Rush'
+  if (location.hash === triviaHash) return 'Trivia Rush'
+  return null
+}
 
 function App() {
   const [mode, setMode] = useState<Mode | null>(() =>
-    location.hash === mathHash ? 'Math Rush' : restoreSeat() ? 'Multiplayer' : null
+    soloRoute() ?? (restoreSeat() ? 'Multiplayer' : null)
   )
   const [selected, setSelected] = useState<Difficulty | null>(null)
   const [opening, setOpening] = useState<Opening | null>(null)
@@ -262,15 +273,15 @@ function App() {
   const startToken = useRef<symbol | null>(null)
 
   useLayoutEffect(() => {
-    function syncMathRoute() {
-      if (location.hash === mathHash) setMode('Math Rush')
-      else setMode(current => current === 'Math Rush' ? null : current)
+    function syncSoloRoute() {
+      const route = soloRoute()
+      setMode(current => route ?? (current === 'Math Rush' || current === 'Trivia Rush' ? null : current))
     }
-    window.addEventListener('popstate', syncMathRoute)
-    window.addEventListener('hashchange', syncMathRoute)
+    window.addEventListener('popstate', syncSoloRoute)
+    window.addEventListener('hashchange', syncSoloRoute)
     return () => {
-      window.removeEventListener('popstate', syncMathRoute)
-      window.removeEventListener('hashchange', syncMathRoute)
+      window.removeEventListener('popstate', syncSoloRoute)
+      window.removeEventListener('hashchange', syncSoloRoute)
     }
   }, [])
 
@@ -279,8 +290,14 @@ function App() {
     setMode('Math Rush')
   }
 
-  function exitMath() {
-    if (history.state?.mathFromHome === true) {
+  function enterTrivia() {
+    history.pushState({ triviaFromHome: true }, '', triviaHash)
+    setMode('Trivia Rush')
+  }
+
+  function exitSolo() {
+    const marker = mode === 'Trivia Rush' ? 'triviaFromHome' : 'mathFromHome'
+    if (history.state?.[marker] === true) {
       history.back()
     } else {
       // A direct link may have a different site behind it.
@@ -321,12 +338,15 @@ function App() {
     setMode(null)
   }
 
-  if (mode === 'Math Rush') return <MathRush onHome={exitMath} />
-  if (mode === 'Multiplayer') return <MultiplayerLobby onBack={goHome} />
+  if (mode === 'Math Rush') return <MathRush onHome={exitSolo} />
+  if (mode === 'Trivia Rush') return <TriviaRush onHome={exitSolo} />
+  if (mode === 'Multiplayer' || mode === 'Join') {
+    return <MultiplayerLobby onBack={goHome} joinOnly={mode === 'Join'} />
+  }
 
   if (mode) {
     return (
-      <main className="home mode">
+      <ClinicalEntry>
         <h1>{mode}</h1>
         <DifficultyPicker selected={selected} onSelect={level => {
           cancelStart()
@@ -346,23 +366,18 @@ function App() {
         <button type="button" className="back" onClick={goHome}>
           Back to Home
         </button>
-      </main>
+      </ClinicalEntry>
     )
   }
 
   return (
-    <main className="home">
-      <h1>Case Rush</h1>
-      <button type="button" onClick={() => setMode('Single Player')}>
-        Single Player
-      </button>
-      <button type="button" className="secondary" onClick={() => setMode('Multiplayer')}>
-        Multiplayer
-      </button>
-      <button type="button" className="secondary" onClick={enterMath}>
-        Math Rush · Solo practice
-      </button>
-    </main>
+    <HomeScreen
+      onMath={enterMath}
+      onTrivia={enterTrivia}
+      onSolo={() => setMode('Single Player')}
+      onFriend={() => setMode('Multiplayer')}
+      onJoin={() => setMode('Join')}
+    />
   )
 }
 

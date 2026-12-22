@@ -1,0 +1,241 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Trivia Rush · Case Rush</title>
+<style>
+*{box-sizing:border-box}
+:root{--mint:#50efcf;--cream:#fff5da;--navy:#06182b;color:var(--cream);background:var(--navy);font:16px system-ui,sans-serif}
+body{margin:0;background:radial-gradient(ellipse at 80% 0,#10414d,transparent 58%);min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:max(18px,env(safe-area-inset-top)) 18px max(18px,env(safe-area-inset-bottom))}
+main{width:min(100%,440px);min-width:0}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{padding-bottom:16px;border-bottom:1px solid #426073;margin-bottom:24px}
+header b,h1,.big{font:italic 1000 22px/1 Impact,system-ui,sans-serif;letter-spacing:-.035em}
+header b span,h1 span,.topic{color:var(--mint)}
+header small,.topic{font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:800}
+small,p{color:#cadce5}
+.center{text-align:center;padding:clamp(24px,7vh,70px) 0}
+h1,.big{font-size:clamp(54px,15vw,86px);margin:14px 0}
+h2{font-size:clamp(23px,6.3vw,30px);letter-spacing:-.025em;line-height:1.2;margin:20px 0}
+p{line-height:1.5;margin:12px 0 24px}
+button{font:750 18px system-ui,sans-serif;width:100%;min-height:60px;border-radius:14px;cursor:pointer;touch-action:manipulation;background:var(--mint);border:2px solid transparent;color:var(--navy)}
+button:focus-visible,h2:focus-visible{outline:3px solid #ffbf56;outline-offset:3px}
+#progress{display:flex;gap:6px;margin-top:14px}
+#progress i{height:5px;flex:1;border-radius:4px;background:#28465c}
+#progress .filled{background:var(--mint)}
+#choices{display:grid;gap:10px}
+#choices button{display:flex;align-items:center;text-align:left;gap:12px;background:#102c43;color:var(--cream);border-color:#31526b;padding:9px 12px}
+#choices span{background:#233f56;border-radius:9px;width:34px;height:34px;display:grid;place-items:center;color:white;flex:none}
+#choices b{margin-left:auto}
+#choices button:disabled{cursor:default;opacity:1}
+#choices .right{border-color:var(--mint);background:#0b4746}
+#choices .wrong{border-color:#ffac85;background:#532e32}
+#feedback{min-height:3em;margin:14px 0 0;text-align:center;color:white;font-weight:700}
+#time{font-size:26px;font-weight:800;color:var(--cream);display:block}
+#count{font-size:clamp(100px,35vw,180px);color:var(--mint)}
+@media(max-height:650px){
+ header{padding-bottom:10px;margin-bottom:14px}
+ h2{margin:14px 0;font-size:22px}
+ #choices{gap:8px}
+ #choices button{min-height:52px;padding:7px 10px;font-size:16px}
+ #feedback{margin-top:10px}
+}
+@media(hover:hover){button:enabled:hover{filter:brightness(1.15)}}
+
+/* Scoreboard is only visible before Start. */
+body:has(#intro:not([hidden])) {
+  --lime: #d9ff4a;
+  --board: #050f30;
+  background: var(--board);
+  position: relative;
+  isolation: isolate;
+}
+body:has(#intro:not([hidden]))::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  --grid: #24ddeb55;
+  --fade: min(38vw, 255px) min(18svh, 180px);
+  background:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: clamp(28px, 9vw, 46px) clamp(28px, 9vw, 46px);
+  background-position: center;
+  mask-image:
+    radial-gradient(ellipse var(--fade) at top left, black 18%, transparent),
+    radial-gradient(ellipse var(--fade) at top right, black 18%, transparent),
+    radial-gradient(ellipse var(--fade) at bottom left, black 18%, transparent),
+    radial-gradient(ellipse var(--fade) at bottom right, black 18%, transparent);
+}
+main:has(#intro:not([hidden])) header {
+  justify-content: center;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+main:has(#intro:not([hidden])) header b {
+  font: 900 21px/1.2 system-ui, sans-serif;
+  letter-spacing: .03em;
+}
+main:has(#intro:not([hidden])) header b span { color: inherit; }
+main:has(#intro:not([hidden])) header small { display: none; }
+#intro {
+  padding: clamp(20px, 4svh, 36px) 0;
+  container-type: inline-size;
+}
+#intro .topic { color: #8ce7ed; }
+#intro h1 {
+  font: 850 15cqw/1.2 system-ui, sans-serif;
+  letter-spacing: normal;
+  margin: 17px 0 22px;
+  padding: 12px 0;
+  --stroke: linear-gradient(var(--lime) 0 0);
+  background:
+    var(--stroke) top left, var(--stroke) top right,
+    var(--stroke) bottom left, var(--stroke) bottom right,
+    var(--stroke) top left, var(--stroke) top right,
+    var(--stroke) bottom left, var(--stroke) bottom right;
+  background-size: 7% 3px, 7% 3px, 7% 3px, 7% 3px,
+                   3px 22%, 3px 22%, 3px 22%, 3px 22%;
+  background-repeat: no-repeat;
+}
+#intro p {
+  color: var(--cream);
+  font-size: clamp(15px, 4.8cqw, 18px);
+  line-height: 1.8;
+  margin-bottom: clamp(28px, 5svh, 42px);
+}
+#intro p::first-line { font-family: ui-monospace, monospace; }
+#start {
+  border-radius: 999px;
+  background: var(--lime);
+  color: var(--board);
+  font: 850 clamp(26px, 9cqw, 38px)/1.15 system-ui, sans-serif;
+  min-height: max(60px, 21cqw);
+}
+</style>
+<main>
+<header><b>CASE <span>RUSH</span></b><small>Trivia Rush</small></header>
+<section id="intro" class="center">
+  <div class="topic">General knowledge</div>
+  <h1>Trivia Rush</h1>
+  <p>5 questions · 4 choices each<br>Only your answering time counts.</p>
+  <button id="start">Start</button>
+</section>
+<section id="countdown" class="center" hidden>
+  <div class="topic">Get ready</div>
+  <div id="count" role="status" class="big"></div>
+</section>
+<section id="quiz" hidden>
+  <div class="row"><strong id="step"></strong><span class="topic" id="topic"></span></div>
+  <div id="progress" aria-hidden="true"></div>
+  <h2 id="prompt" tabindex="-1" aria-describedby="step"></h2>
+  <div id="choices"></div>
+  <p id="feedback" role="status" aria-atomic="true"></p>
+</section>
+<section id="results" class="center" hidden>
+  <div class="topic">Round complete</div>
+  <h2 id="score" class="big" tabindex="-1"></h2>
+  <strong id="accuracy"></strong>
+  <p>Total answering time <span id="time"></span></p>
+  <button id="again">Play Again</button>
+</section>
+</main>
+<script type="module">
+import { draw, openQuestion } from './questions.js'
+
+const el = id => document.getElementById(id)
+let round = [], index, score, total, phase = 'intro'
+
+function show(next) {
+  phase = next
+  for (const section of document.querySelectorAll('section')) section.hidden = section.id !== next
+}
+
+function start() {
+  if (phase !== 'intro' && phase !== 'results') return
+  round = draw(round)
+  index = score = total = 0
+  show('countdown')
+  let left = 3
+  function tick() {
+    el('count').textContent = left--
+    setTimeout(left ? tick : present, 1000)
+  }
+  tick()
+}
+
+function present() {
+  const q = round[index]
+  const group = el('choices')
+  el('step').textContent = 'Question ' + (index + 1) + ' of 5'
+  el('topic').textContent = q.topic
+  el('prompt').textContent = q.prompt
+  el('feedback').textContent = ''
+  el('progress').replaceChildren(...round.map((_, i) => {
+    const bar = document.createElement('i')
+    if (i <= index) bar.className = 'filled'
+    return bar
+  }))
+  const buttons = q.choices.map((choice, i) => {
+    const button = document.createElement('button')
+    const number = document.createElement('span')
+    number.textContent = i + 1
+    button.append(number, choice)
+    button.onclick = () => {
+      if (phase !== 'quiz') return
+      const result = accept(choice)
+      if (!result) return
+      phase = 'feedback'
+      total += result.ms
+      if (result.correct) score++
+      for (const [j, option] of buttons.entries()) {
+        option.disabled = true
+        const correct = q.choices[j] === q.answer
+        if (correct || option === button) {
+          option.className = correct ? 'right' : 'wrong'
+          const icon = document.createElement('b')
+          icon.textContent = correct ? '✓' : '✕'
+          option.append(icon)
+        }
+      }
+      el('feedback').textContent = result.correct ? 'Correct!' : 'Incorrect. Answer: ' + q.answer
+      setTimeout(() => {
+        index++
+        if (index === round.length) finish()
+        else present()
+      }, 1000)
+    }
+    return button
+  })
+  group.replaceChildren(...buttons)
+  show('quiz')
+  el('prompt').focus()
+  const accept = openQuestion(q)
+}
+
+function finish() {
+  el('score').textContent = score + ' / 5'
+  el('accuracy').textContent = score * 20 + '% accuracy'
+  el('time').textContent = (total / 1000).toFixed(2) + ' s'
+  show('results')
+  el('score').focus()
+}
+
+el('start').onclick = el('again').onclick = start
+document.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (!['Enter',' ','1','2','3','4'].includes(event.key)) return
+  if (event.repeat || phase === 'feedback' || phase === 'countdown') {
+    event.preventDefault()
+    return
+  }
+  if (phase === 'quiz' && /^[1-4]$/.test(event.key)) {
+    event.preventDefault()
+    el('choices').children[Number(event.key)-1].click()
+  }
+})
+</script>
+</html>

@@ -1,0 +1,211 @@
+.scene {
+  --aqua: #23e5da;
+  --cream: #fff1cf;
+  --amber: #ffba4b;
+  --room: url('./assets/clinical/med-bay.webp');
+  position: relative;
+  isolation: isolate;
+  width: 100vw;
+  min-height: 100vh;
+  min-height: 100svh;
+  margin: -1rem;
+  padding: min(49vw, 27svh) 4vw max(1rem, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: #041828;
+  color: var(--cream);
+}
+
+.scene::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: min(94vw, 54svh);
+  background: linear-gradient(transparent 45%, #041828 98%), var(--room) left top / cover;
+}
+
+.panel {
+  --gap: clamp(12px, 1.9svh, 20px);
+  display: grid;
+  gap: var(--gap);
+  width: min(100%, 29rem);
+  margin-block: auto;
+  padding: clamp(18px, 5vw, 30px);
+  text-align: center;
+  background: linear-gradient(155deg, #072538ee, #041426f7 55%, #052434f2);
+  border: 1px solid #1bbfb9;
+  border-top-color: var(--aqua);
+  border-radius: 24px;
+  box-shadow: 0 16px 40px #0004, inset 0 0 42px #007e9818;
+  container-type: inline-size;
+}
+
+.brand {
+  font: 1000 15cqw/1 Impact, 'Rush Fallback', system-ui, sans-serif;
+  font-synthesis: none;
+  transform: skew(-11deg);
+  white-space: nowrap;
+  text-shadow: 0 3px 5px #0009;
+}
+
+.brand span {
+  display: block;
+  text-transform: uppercase;
+  font-size: 6.7cqw;
+  letter-spacing: .04em;
+}
+
+.brand span::after, .brand::after {
+  content: '';
+  display: block;
+  margin: 1.4cqw auto 2cqw;
+  width: 36%;
+  height: 1cqw;
+  background: var(--aqua);
+  clip-path: polygon(0 70%, 45% 0, 100% 35%, 0 100%);
+}
+
+.brand::after {
+  width: 83%;
+  height: 2.6cqw;
+  margin-bottom: 0;
+  background: linear-gradient(90deg, #f47912, #ffe48f, #ff921e);
+  clip-path: polygon(0 98%, 23% 37%, 50% 0, 76% 0, 100% 43%, 67% 40%, 38% 61%);
+}
+
+.panel h1, .panel p { margin: 0; }
+.panel h1 {
+  font: italic 850 clamp(1.26rem, 6.8cqw, 1.8rem)/1.15 system-ui, sans-serif;
+  letter-spacing: -.035em;
+}
+
+.panel fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.panel legend, .panel form label {
+  margin-inline: auto;
+  font: 650 1.04rem/1.3 system-ui, sans-serif;
+  color: #effbff;
+}
+
+.panel fieldset label, .panel button, .panel form input {
+  width: 100%;
+  min-height: clamp(48px, 7svh, 62px);
+  border: 1.5px solid var(--aqua);
+  border-radius: 12px;
+  background: linear-gradient(115deg, #084451, #05192a 72%);
+  color: var(--cream);
+  font: 750 1.15rem/1.2 system-ui, sans-serif;
+  cursor: pointer;
+  padding: .6rem 1rem;
+}
+
+.panel fieldset label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5cqw;
+  margin-top: calc(var(--gap) * .8);
+  font-size: clamp(1.1rem, 5.8cqw, 1.45rem);
+}
+
+.panel fieldset svg {
+  width: 14cqw;
+  height: 8cqw;
+  padding-right: 5cqw;
+  border-right: 1px solid #fff1cf99;
+}
+
+.panel fieldset input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  margin: 0;
+}
+
+.panel fieldset label:not(:has(:checked))::after {
+  content: '';
+  margin-left: auto;
+  width: .52em;
+  height: .52em;
+  border-top: 3px solid var(--amber);
+  border-right: 3px solid var(--amber);
+  transform: rotate(45deg);
+}
+
+.panel fieldset span[aria-hidden] { margin-left: auto; color: var(--amber); }
+.panel fieldset label:has(:checked) {
+  border-color: var(--amber);
+  background: linear-gradient(110deg, #006664, #063044);
+  box-shadow: inset 0 0 0 1px var(--amber);
+}
+
+.panel form {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+.panel form input {
+  min-width: 0;
+  letter-spacing: .15em;
+  font-size: 1.25rem;
+  text-align: center;
+  text-transform: uppercase;
+  color: white;
+  cursor: text;
+  background: #011323;
+}
+
+.panel form input::placeholder { color: #adc3cb; font-size: 1rem; letter-spacing: .08em; }
+.panel button:not(:global(.back)) {
+  color: #001d28;
+  background: linear-gradient(165deg, #39f0d6, #0ac0b6 72%, #00aea7);
+  box-shadow: inset 0 1px 1px #eaffff75;
+  font-weight: 850;
+}
+
+.panel button:global(.back) {
+  background: #072335;
+  margin-top: .3rem;
+  font-size: 1.05rem;
+}
+
+.panel p { color: #fff3d8; line-height: 1.4; overflow-wrap: anywhere; }
+.panel [role="alert"] { color: #ffd181; }
+.panel button:disabled { opacity: .55; cursor: wait; }
+.panel button:enabled:hover, .panel fieldset label:hover { filter: brightness(1.13); }
+.panel button:focus-visible, .panel form input:focus-visible, .panel fieldset label:has(:focus-visible) {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}
+
+@media (max-height: 700px) {
+  .scene { padding-top: min(27vw, 15svh); }
+  .panel { --gap: 10px; padding: 15px 18px; }
+  .panel button, .panel fieldset label, .panel form input { min-height: 46px; }
+}
+
+@media (min-width: 800px) {
+  .scene {
+    flex-direction: row;
+    justify-content: flex-end;
+    padding: 1.5rem clamp(2rem, 6vw, 8rem);
+  }
+  .scene::before {
+    inset: 0;
+    height: auto;
+    background: var(--room) left center / auto 100% no-repeat;
+    mask-image: linear-gradient(90deg, black 48%, transparent min(95%, 149svh));
+  }
+  .panel { width: clamp(370px, 36vw, 465px); padding: clamp(18px, 3svh, 32px); }
+}
