@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import {
-  gameplayId, lobbyConfigured, mathLevels, messages, newSeat, requestRoom, restoreSeat, saveSeat,
+  difficulties, gameplayId, lobbyConfigured, messages, newSeat, requestRoom, restoreSeat, saveSeat,
   topics, validCode, type Control, type Room, type RoomMode, type Seat, type Settings,
 } from './lib/lobby'
 import ClinicalEntry from './ClinicalEntry'
@@ -58,37 +58,44 @@ function RoomCode({ code }: { code: string }) {
   </div>
 }
 
-function Setup({ mode, connect }: { mode?: RoomMode, connect: (intent: Settings | string) => void }) {
+function JoinCode({ inline, connect }: { inline: boolean, connect: (code: string) => void }) {
   const [code, setCode] = useState('')
   const [invalid, setInvalid] = useState(false)
-  const [level, setLevel] = useState<typeof mathLevels[number]>('Beginner')
-  const [topic, setTopic] = useState<typeof topics[number]>('General')
 
-  if (!mode) return <form onSubmit={event => {
+  return <form className={inline ? s.joinCode : undefined} onSubmit={event => {
     event.preventDefault()
     const normalized = code.trim().toUpperCase()
     if (!validCode.test(normalized)) return setInvalid(true)
     connect(normalized)
   }}>
-    <label htmlFor="join-code">Room code</label>
-    <input id="join-code" value={code} placeholder="6 characters" autoComplete="off"
+    {inline ? <h2>Join with Code</h2> : <label htmlFor="join-code">Room code</label>}
+    <input id="join-code" value={code} placeholder={inline ? 'Room code' : '6 characters'}
+      aria-label={inline ? 'Room code' : undefined} aria-describedby={invalid ? 'code-error' : undefined}
+      autoComplete="off" autoCorrect="off" enterKeyHint="go"
       autoCapitalize="characters" spellCheck={false} aria-invalid={invalid} onChange={event => {
         setCode(event.target.value)
         setInvalid(false)
       }} />
-    {invalid && <p role="alert">{messages.invalid_code}</p>}
-    <button type="submit">Join Room</button>
+    <button type="submit">{inline ? 'Join' : 'Join Room'}</button>
+    {invalid && <p id="code-error" role="alert">{messages.invalid_code}</p>}
   </form>
+}
 
-  const settings: Settings = mode === 'math' ? { mode, category: null, difficulty: level }
-    : mode === 'trivia' ? { mode, category: topic, difficulty: 'General' }
-      : { mode, category: null, difficulty: 'Beginner' }
+function Setup({ mode, connect }: { mode?: RoomMode, connect: (intent: Settings | string) => void }) {
+  const [level, setLevel] = useState<typeof difficulties[number]>('Beginner')
+  const [topic, setTopic] = useState<typeof topics[number]>('General')
+
+  if (!mode) return <JoinCode inline={false} connect={connect} />
+
+  const settings: Settings = mode === 'trivia' ? { mode, category: topic, difficulty: 'General' }
+    : { mode, category: null, difficulty: level }
   return <>
-    {mode === 'math' && <fieldset>
+    {mode !== 'trivia' && <fieldset>
       <legend>Choose difficulty</legend>
-      {mathLevels.map(name => <label key={name}>
+      {difficulties.map(name => <label key={name}>
         <input type="radio" name="difficulty" checked={level === name} onChange={() => setLevel(name)} />
         {name}
+        {mode === 'clinical' && level === name && <span aria-hidden="true">✓</span>}
       </label>)}
     </fieldset>}
     {mode === 'trivia' && <>
@@ -96,10 +103,11 @@ function Setup({ mode, connect }: { mode?: RoomMode, connect: (intent: Settings 
       <select id="room-category" value={topic} onChange={event => setTopic(topics[event.target.selectedIndex])}>
         {topics.map(name => <option key={name} value={name}>{name === 'General' ? 'All categories' : name}</option>)}
       </select>
-      <p>Five questions · General difficulty</p>
+      <p>Five questions · Four choices each</p>
     </>}
-    {mode === 'clinical' && <p>Beginner · Three minutes · +60 s per clue</p>}
+    {mode === 'clinical' && <p>Three minutes · +60 s per clue</p>}
     <button onClick={() => connect(settings)}>Create Room</button>
+    <JoinCode inline connect={connect} />
   </>
 }
 
@@ -121,11 +129,10 @@ function Rematch({ room, disabled, ready, start }: {
   const me = room.yourSeat === 1 ? room.hostReady : room.guestReady
   const them = room.yourSeat === 1 ? room.guestReady : room.hostReady
   return <>
-    <p role="status">{room.status !== 'ready' ? 'Waiting for both players to reconnect.'
-      : me && them ? (room.yourSeat === 1 ? 'Both players ready.' : 'Waiting for the host to start…')
+    <p role="status">{me && them ? (room.yourSeat === 1 ? 'Both players ready.' : 'Waiting for the host to start…')
       : them ? 'Your opponent wants a rematch.' : me ? 'Waiting for your opponent…' : 'Play another round?'}</p>
     {room.yourSeat === 1 && me && them &&
-      <button disabled={disabled || room.status !== 'ready'} onClick={start}>Start Rematch</button>}
+      <button disabled={disabled} onClick={start}>Start Rematch</button>}
     <button disabled={disabled} onClick={() => ready(!me)}>{me ? 'Cancel Rematch' : 'Rematch'}</button>
   </>
 }
@@ -147,9 +154,10 @@ export default function MultiplayerLobby({ onBack, joinOnly = false, mode }: {
   const { muted, toggleMute, enableSound, beep } = useMathSound()
   const hasRoom = room !== null
   const started = hasRoom && room.phase !== 'lobby'
-  const finished = room?.phase === 'finished'
-  const done = finished && room.protocolVersion === 1
-  const boundary = room?.boundary ?? null
+  const forfeited = !!room?.result?.forfeitedSeat
+  const finished = forfeited || room?.phase === 'finished'
+  const done = forfeited || (finished && room?.protocolVersion === 1)
+  const boundary = finished ? null : room?.boundary ?? null
   const seconds = boundary === null ? 0 : Math.max(0, Math.ceil((boundary - now) / 1000))
   const home = useEffectEvent(onBack)
 
@@ -304,7 +312,7 @@ export default function MultiplayerLobby({ onBack, joinOnly = false, mode }: {
 
   const start = () => sendControl({ action: 'start', id: gameplayId() })
   const selected = room?.mode ?? (seat?.action === 'create' ? seat.settings?.mode
-    : seat || joinOnly ? undefined : mode)
+    : joinOnly ? undefined : mode)
   const title = room?.mode === 'clinical' && room.round ? room.round.title
     : !selected && !seat ? 'Join with a code' : 'Multiplayer'
 
@@ -320,16 +328,18 @@ export default function MultiplayerLobby({ onBack, joinOnly = false, mode }: {
     ) : room && seat.action === 'sync' ? (
       <>
         <p className={s.details}>
-          Player {room.yourSeat} (you) · {room.category ?? room.difficulty}
+          Player {room.yourSeat} (you) · {room.category === 'General' ? 'All categories' : room.category ?? room.difficulty}
           {started && <> · Round {room.roundNumber}</>}
         </p>
         {!started && <RoomCode code={room.roomCode} />}
-        {!done && <p role="status">{offline ? 'Connection lost. Reconnecting…'
+        {!finished && <p role="status">{offline ? 'Connection lost. Reconnecting…'
           : room.status === 'ready' ? '2/2 players connected' : 'Waiting for your opponent to connect…'}</p>}
         {finished ? <>
           <MultiplayerResults room={room} />
-          {!done && <Rematch room={room} disabled={!!control || offline} start={start}
-            ready={ready => sendControl({ action: 'ready', ready })} />}
+          {!done && (offline || room.status === 'waiting'
+            ? <p role="status">{offline ? 'Connection lost. Reconnecting…' : 'Your opponent left or disconnected.'}</p>
+            : <Rematch room={room} disabled={!!control} start={start}
+                ready={ready => sendControl({ action: 'ready', ready })} />)}
         </> : room.phase === 'countdown' ? (
           <section className={s.countdown}>
             <h2>{seconds ? 'Round starts in' : 'Loading the round…'}</h2>
@@ -357,7 +367,8 @@ export default function MultiplayerLobby({ onBack, joinOnly = false, mode }: {
         <button className="back" disabled={!!control} onClick={() => transition({
           token: seat.token, action: 'leave', roomId: room.roomId,
           ...(room.protocolVersion === 2 && { expectedRoundId: room.roundId }),
-        })}>{finished ? 'Home' : !started && room.yourSeat === 1 ? 'Close Room & Go Home' : 'Leave & Go Home'}</button>
+        })}>{finished ? 'Home' : started ? 'Leave Room & Forfeit'
+          : room.yourSeat === 1 ? 'Close Room & Go Home' : 'Leave & Go Home'}</button>
       </>
     ) : !retry && <p role="status">{offline ? 'Reconnecting…' : seat.action === 'leave'
       ? 'Leaving room…' : 'Connecting…'}</p>}

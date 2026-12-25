@@ -6,11 +6,11 @@ const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 export const lobbyConfigured = Boolean(url && key)
 
-export const mathLevels = ['Beginner', 'Average', 'Pro'] as const
+export const difficulties = ['Beginner', 'Average', 'Pro'] as const
+export type Difficulty = typeof difficulties[number]
 export const topics = ['General', 'Animals', 'Science', 'Objects', 'Geography'] as const
 export type Settings =
-  | { mode: 'clinical', category: null, difficulty: 'Beginner' }
-  | { mode: 'math', category: null, difficulty: typeof mathLevels[number] }
+  | { mode: 'clinical' | 'math', category: null, difficulty: Difficulty }
   | { mode: 'trivia', category: typeof topics[number], difficulty: 'General' }
 export type RoomMode = Settings['mode']
 
@@ -39,7 +39,11 @@ export type Progress = {
   adjustedSeconds: number | null
 }
 
-type Outcome = { outcome: 'winner' | 'draw' | 'no_winner', winnerSeat: 1 | 2 | null }
+type Outcome = {
+  outcome: 'winner' | 'draw' | 'no_winner'
+  winnerSeat: 1 | 2 | null
+  forfeitedSeat?: 1 | 2
+}
 type Score = { elapsedMs: number | null, correct: number, answered: number }
 type QuizQuestion = { topic: string, prompt: string, choices: string[] }
 type Gameplay = {
@@ -171,8 +175,7 @@ function normalize(data: Response | LegacyRoom, legacy: boolean): Response {
       revision: 0, hostReady: false, guestReady: false }
   }
   if (data.protocolVersion !== 2 ||
-    !(data.mode === 'clinical' && data.difficulty === 'Beginner' && data.category === null ||
-      data.mode === 'math' && mathLevels.includes(data.difficulty) && data.category === null ||
+    !((data.mode === 'clinical' || data.mode === 'math') && difficulties.includes(data.difficulty) && data.category === null ||
       data.mode === 'trivia' && data.difficulty === 'General' && topics.includes(data.category))) {
     return { status: 'upgrade_required' }
   }
@@ -205,7 +208,7 @@ export async function requestRoom(seat: RoomRequest, signal: AbortSignal): Promi
   // or ambiguous requests, or ever downgrade round-specific commands.
   const missing = response.error?.code === 'PGRST202'
   const fallback = missing && (seat.action === 'join' || seat.action === 'sync' ||
-    settings && settings.mode === 'clinical')
+    settings && settings.mode === 'clinical' && settings.difficulty === 'Beginner')
   if (fallback && !signal.aborted) response = await lobbyClient().rpc(name, base).abortSignal(signal)
   else if (missing) return { status: 'v2_disabled' }
   if (response.error) throw new Error('Lobby request failed')

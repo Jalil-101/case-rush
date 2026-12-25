@@ -66,6 +66,31 @@
 .body legend { margin: 0 auto 12px; }
 .body label, .body legend { font-weight: 700; }
 
+.body > form.joinCode {
+  grid-template-columns: minmax(0, 1fr) minmax(4.5rem, 28%);
+  gap: 10px;
+}
+
+.joinCode h2, .joinCode [role=alert] { grid-column: 1 / -1; }
+.joinCode h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 1.05rem;
+}
+.joinCode h2::before, .joinCode h2::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--accent, #23e5da);
+  opacity: .45;
+}
+.joinCode input::placeholder {
+  color: #adc3cb;
+  font-size: 1rem;
+  letter-spacing: .06em;
+}
+
 .body > button, .share button, .body > form button, .body fieldset label,
 .body input:not([type=radio]), .body select {
   cursor: pointer;

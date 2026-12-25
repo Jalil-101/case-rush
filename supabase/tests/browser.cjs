@@ -4,7 +4,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE || 'playwright')
-const { setup } = require('./fixture.cjs')
+const { setup, importLocal } = require('./fixture.cjs')
 const { mathTemplates } = require('../../arcade-preview/questions.js')
 
 const click = (page,name) => page.getByRole('button',{name,exact:true}).click()
@@ -30,9 +30,26 @@ test('production React app + local PostgreSQL, desktop and phone-sized contexts'
       'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY':JSON.stringify('local-test')
     }, build:{write:false}
   })
-  const { db, owner, apply }=await setup()
+  const localCases=process.env.CASE_RUSH_LAUNCH_TEST==='1'
+  const { db, owner, apply }=await setup({localCases})
   t.after(()=>db.close())
-  await owner(async()=>{for(const n of [8,9,10]) await apply(n)})
+  await owner(async()=>{
+    for(const n of [8,9,10,11,12]) await apply(n)
+    if(localCases) return importLocal(db,'launch_bank')
+    await db.exec(`insert into private.cases
+      select level, title, level, setting, patient_dialogue, question, clues,
+        options, answer, accepted_answers, source, explanation
+      from private.cases cross join (values ('Average'),('Pro')) as tiers(level)`)
+  })
+  const cases=await owner(async()=>(await db.query(
+    'select title, difficulty, accepted_answers[1] as alias from private.cases'
+  )).rows)
+  async function caseAlias(page,difficulty) {
+    const title=await page.locator('h1').innerText()
+    const c=cases.find(row=>row.title===title && row.difficulty===difficulty)
+    assert.ok(c?.alias)
+    return c.alias
+  }
   const browser=await chromium.launch()
   t.after(()=>browser.close())
   const errors=[]
@@ -69,13 +86,38 @@ test('production React app + local PostgreSQL, desktop and phone-sized contexts'
   }))
   const [a,b]=sessions
   const both=fn=>Promise.all(sessions.map(fn))
-  for(const mode of ['Clinical Cases','Math Rush','Trivia Rush']){
-    await t.test(mode+' join from home, play, results, leave',async()=>{
+  const modes=['Clinical Cases','Math Rush','Trivia Rush']
+  for(const mode of modes){
+    await t.test(mode+' join from another mode and Home, play, results, leave',async()=>{
       await click(a,'Play a friend in '+mode)
       if(mode==='Trivia Rush') await a.selectOption('#room-category','Animals')
       if(mode==='Math Rush') await a.getByRole('radio',{name:'Average'}).check()
+      if(mode==='Clinical Cases') await a.getByRole('radio',{name:'Pro'}).check()
       await click(a,'Create Room')
       const code=await a.inputValue('#share-code')
+      const other=modes[(modes.indexOf(mode)+1)%modes.length]
+      await click(b,'Play a friend in '+other)
+      await visible(b,'Join with Code')
+      await visible(b,'Create Room')
+      await layout(b)
+      const field=b.getByRole('textbox',{name:'Room code'})
+      await field.fill('ABC0IO')
+      await click(b,'Join')
+      await b.locator('#code-error').waitFor()
+      await layout(b)
+      await field.fill(code==='ABC234'?'DEF567':'ABC234')
+      await click(b,'Join')
+      await visible(b,'Room not found. Check your code.')
+      await field.focus()
+      await b.keyboard.insertText('  '+code.toLowerCase()+'  ')
+      if(mode==='Math Rush') await field.press('Enter')
+      else await click(b,'Join')
+      await visible(b,'2/2 players connected')
+      assert.equal(await b.inputValue('#share-code'),code)
+      const setting=mode==='Clinical Cases'?'Pro':mode==='Math Rush'?'Average':'Animals'
+      await visible(b,'Player 2 (you) · '+setting)
+      await click(b,'Leave & Go Home')
+      await home(b)
       await click(b,'Join with a code')
       await b.fill('#join-code','0')
       await click(b,'Join Room')
@@ -103,7 +145,8 @@ test('production React app + local PostgreSQL, desktop and phone-sized contexts'
           await b.reload()
           await visible(b,'Your clues · 1/3')
           await visible(a,'Your clues · 0/3')
-          await both(p=>solve(p,'alpha'))
+          const alias=await caseAlias(a,'Pro')
+          await both(p=>solve(p,alias))
         }else{
           const prompt=await a.locator('h2').innerText()
           assert.equal(prompt,await b.locator('h2').innerText())
@@ -121,22 +164,49 @@ test('production React app + local PostgreSQL, desktop and phone-sized contexts'
         await click(a,'Start Rematch')
         await both(p=>p.getByText(/Round 2/).waitFor())
         await both(p=>visible(p,'Your clues · 0/3'))
-        await both(p=>solve(p,'A'))
+        const alias=await caseAlias(a,'Pro')
+        await both(p=>solve(p,alias))
         await both(p=>visible(p,'Rematch'))
       }
-      await both(p=>click(p,'Home'))
+      await click(a,'Home')
+      await visible(b,'Your opponent left or disconnected.')
+      await click(b,'Home')
       await both(home)
     })
     if(errors.length) assert.fail(errors.join(','))
   }
 
+  await t.test('Math guest leaves during play, host sees a durable win without waiting',async()=>{
+    await click(a,'Play a friend in Math Rush')
+    assert.deepEqual(await a.locator('fieldset label').allTextContents(),['Beginner','Average','Pro'])
+    await click(a,'Create Room')
+    await click(b,'Join with a code')
+    await b.fill('#join-code',await a.inputValue('#share-code'))
+    await click(b,'Join Room')
+    await click(a,'Start Round')
+    await both(p=>p.locator('#room-guess').waitFor())
+    await click(b,'Leave Room & Forfeit')
+    await home(b)
+    const win='You win! Your opponent forfeited'
+    await visible(a,win)
+    await a.reload()
+    await visible(a,win)
+    assert.equal(await a.locator('#room-guess').count(),0)
+    assert.equal(await a.getByText(/Waiting for|Rematch/).count(),0)
+    await click(a,'Home')
+    await home(a)
+  })
+
   await t.test('Clinical solo, Math solo and refresh',async()=>{
     await click(b,'Play solo in Clinical Cases')
+    await layout(b)
+    await b.getByRole('radio',{name:'Average'}).check()
     await click(b,'Start Case')
+    await b.locator('.solo-case header').filter({hasText:'Average ·'}).waitFor()
     await click(b,'Ask for a clue (+1:00)')
     await visible(b,'Clues revealed 1/3')
     await b.getByRole('timer').filter({hasText:/Elapsed 0:0[1-9]/}).waitFor()
-    await b.locator('#guess').fill('A')
+    await b.locator('#guess').fill(await caseAlias(b,'Average'))
     await click(b,'Submit Answer')
     await visible(b,'Adjusted time')
     const stats=await b.locator('.round-stats dd').allTextContents()
@@ -162,6 +232,13 @@ test('production React app + local PostgreSQL, desktop and phone-sized contexts'
     await click(a,'Start practice')
     for(let i=1;i<=5;i++) await answer(a,i)
     await visible(a,'Play Again')
+    const ids=()=>a.evaluate(()=>history.state.triviaResult.ids)
+    const previous=await ids()
+    await a.reload()
+    await click(a,'Play Again')
+    for(let i=1;i<=5;i++) await answer(a,i)
+    await visible(a,'Play Again')
+    assert.equal(new Set([...previous,...await ids()]).size,10)
     await both(p=>click(p,'Daily challenge'))
     await both(p=>click(p,'Start daily'))
     for(let i=1;i<=5;i++){

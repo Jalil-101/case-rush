@@ -8,7 +8,7 @@ import TriviaRush from './TriviaRush'
 import HomeScreen from './HomeScreen'
 import ClinicalEntry, { DifficultyIcon } from './ClinicalEntry'
 import MultiplayerLobby from './MultiplayerLobby'
-import { gameplayId, restoreSeat, type RoomMode } from './lib/lobby'
+import { difficulties, gameplayId, restoreSeat, type Difficulty, type RoomMode } from './lib/lobby'
 import './App.css'
 
 type Mode = 'Math Rush' | 'Trivia Rush' | 'Single Player' | { host?: RoomMode; joinOnly: boolean }
@@ -249,6 +249,8 @@ function App() {
     soloRoute() ?? (restoreSeat() ? { joinOnly: false } : null)
   )
   const [opening, setOpening] = useState<Opening | null>(null)
+  const [difficulty, setDifficulty] = useState<Difficulty>('Beginner')
+  const previousRun = useRef<string | null>(null)
   const [starting, setStarting] = useState(false)
   const [failed, setFailed] = useState(false)
   const startToken = useRef<symbol | null>(null)
@@ -298,8 +300,11 @@ function App() {
     setStarting(true)
     setFailed(false)
     try {
-      const data = await startCase()
-      if (startToken.current === token) setOpening(data)
+      const data = await startCase(difficulty, previousRun.current)
+      if (startToken.current === token) {
+        previousRun.current = data.runId
+        setOpening(data)
+      }
     } catch {
       if (startToken.current === token) setFailed(true)
     } finally {
@@ -329,14 +334,15 @@ function App() {
     return (
       <ClinicalEntry>
         <h1>{mode}</h1>
-        <fieldset>
+        <fieldset disabled={starting}>
           <legend>Difficulty</legend>
-          <label>
-            <input type="radio" name="difficulty" value="Beginner" checked readOnly />
-            <DifficultyIcon level="Beginner" />
-            Beginner
-            <span aria-hidden="true">✓</span>
-          </label>
+          {difficulties.map(level => <label key={level}>
+            <input type="radio" name="difficulty" value={level}
+              checked={difficulty === level} onChange={() => setDifficulty(level)} />
+            <DifficultyIcon level={level} />
+            {level}
+            {difficulty === level && <span aria-hidden="true">✓</span>}
+          </label>)}
         </fieldset>
         <button type="button" disabled={starting} onClick={begin}>{starting ? 'Starting…' : 'Start Case'}</button>
         {failed && (

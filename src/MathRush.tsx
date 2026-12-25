@@ -4,9 +4,9 @@ import s from './MathRush.module.css'
 
 import { avatars, chooseAvatar, loadProfile, recordFinish, usingMemory, type Avatar } from './mathRushStorage'
 import { useMathSound } from './useMathSound'
+import { difficulties as levels } from './lib/lobby'
 import watch from './assets/math-rush/stopwatch.svg'
 
-const levels = ['Beginner', 'Average', 'Pro'] as const
 type Finish = ReturnType<typeof recordFinish> & { elapsed: number }
 type Run = { level: Level; question: Question; id: number; replay: boolean; restored?: Finish }
 type Snapshot =

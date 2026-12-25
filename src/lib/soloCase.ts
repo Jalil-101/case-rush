@@ -1,9 +1,10 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { Difficulty } from './lobby'
 
 export type Opening = {
   runId: string
   title: string
-  difficulty: 'Beginner'
+  difficulty: Difficulty
   setting: string
   patientDialogue: string
   question: string
@@ -32,8 +33,10 @@ async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
   return data as T
 }
 
-export function startCase() {
-  return rpc<Opening>('start_after_the_shift', {})
+export function startCase(difficulty: Difficulty, previousRun: string | null) {
+  return rpc<Opening>('start_solo_case', {
+    p_difficulty: difficulty, p_previous_run_id: previousRun,
+  })
 }
 
 export function requestClue(runId: string, requestId: string) {

@@ -14,6 +14,13 @@ export function Breakdown({ progress }: { progress: Progress }) {
 export default function MultiplayerResults({ room }: { room: Room }) {
   const { result, yourSeat } = room
   if (!result) return <p role="status">Confirming results…</p>
+  if (result.forfeitedSeat) {
+    return <section className={s.outcome} role="status">
+      <h2>{result.winnerSeat === yourSeat
+        ? 'You win! Your opponent forfeited'
+        : 'You forfeited this round.'}</h2>
+    </section>
+  }
   const heading = result.outcome === 'draw' ? 'Draw'
     : result.outcome === 'no_winner' ? 'No winner'
     : result.winnerSeat === yourSeat ? 'You won!' : `Player ${result.winnerSeat} won`

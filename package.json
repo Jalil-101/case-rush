@@ -5,7 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "build": "node scripts/check-playtest.mjs --env && npm run typecheck && vite build && npm run check:assets",
+    "check:assets": "node scripts/check-playtest.mjs",
+    "preview:worker": "npm run check:assets && wrangler dev --local --ip 127.0.0.1 --port 8787",
+    "deploy": "npm run check:assets && wrangler deploy --config wrangler.jsonc",
     "lint": "eslint .",
     "preview": "vite preview"
   },
@@ -26,6 +30,7 @@
     "globals": "^17.15.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.75.0",
-    "vite": "^8.4.3"
+    "vite": "^8.4.3",
+    "wrangler": "4.177.0"
   }
 }
